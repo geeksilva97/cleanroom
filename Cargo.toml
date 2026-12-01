@@ -1,0 +1,20 @@
+[package]
+name = "cleanroom"
+version = "0.1.0"
+edition = "2021"
+description = "Contamination-free A/B testing of what an AI agent finds under controlled context, with OS-level isolation and verified memory isolation."
+
+[[bin]]
+name = "cleanroom"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4.5.20", features = ["derive"] }
+serde = { version = "1.0.210", features = ["derive"] }
+serde_json = "1.0.128"
+toml = "0.8.19"
+anyhow = "1.0.89"
+regex = "1.11.0"
+
+[profile.release]
+strip = true
