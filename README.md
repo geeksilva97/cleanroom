@@ -1,40 +1,81 @@
 # cleanroom
 
-Contamination-free A/B testing of what an AI agent finds under controlled
-context — with OS-level isolation and **verified memory isolation**.
+A/B experiments on what a coding agent reads and does, with each run isolated
+and checked for contamination.
 
-You give it a codebase, a scan prompt, a set of "arms" (each a different context
-the agent gets), and a ground-truth list. It runs each arm in a sandbox, proves
-nothing leaked, scores the findings, and prints a coverage matrix.
+You give it a codebase, a set of **arms** (each a different context the agent
+gets) and either a ground truth or a set of tasks. It runs every arm in a
+macOS sandbox with a clean Claude Code config, audits every transcript, and
+reports the results over the runs that stayed clean.
 
-Built to answer questions like *"does a threat model actually make an AI scan
-better, and does the agent even read it?"* — but the core is generic.
+It answers questions like:
+
+- *Does a threat model make an AI security scan find more, and does the agent even read it?*
+- *Does the way decision docs are indexed change whether the agent finds a rule, and whether it applies it?*
 
 ## Why it exists
 
-An AI scan is only a fair test if the agent can't cheat. If the codebase was
-just analyzed in the same workspace, the answers may sit one directory away: in
-the repo, in git history, in the agent's long-term memory, in a prior session.
-cleanroom makes that physically impossible and then **checks** that it held.
+An agent experiment is only fair if the agent cannot cheat or carry state
+between runs. The answers are often close by: in the repo you just analyzed,
+in git history, in the agent's long-term memory, in an earlier session's
+transcript, in a hook that injects context, in a skill synced to your account.
 
-## The isolation model
+cleanroom removes those paths where it can, then **checks** each run and
+excludes the ones where something got through.
 
-Every run of the agent gets four guarantees, and the fourth is checked:
+## What every run gets
 
-1. **OS sandbox** (`sandbox-exec`). An `allow default` profile with a deny list
-   for file reads: the source tree, `~/.claude` (memory, hooks, sessions,
-   settings), every *other* arm's clone, and anything you add. The jail holds
-   even if the agent tries.
-2. **Git-less clones.** Each arm runs against a `git archive` export — source
-   only, no history, no branches, no remote to probe. (Diff-based skills get a
-   synthetic git with the app as one branch vs an empty baseline.)
-3. **No memory.** The agent runs with a **clean `CLAUDE_CONFIG_DIR`** — none of
-   your settings, hooks (such as a memory injector), or global `CLAUDE.md` —
-   plus `--strict-mcp-config` against an empty MCP file, so no MCP server
-   (memory servers included) ever loads.
-4. **Post-run assertion.** Every transcript is audited: if any `SessionStart`
-   hook fired (a memory/context injection) or any answer-key term reached the
-   agent's context, the run is flagged `CONTAMINATED` and does not count.
+1. **A fresh clone.** A `git archive` export (tracked files only, no history)
+   or a copy with `.git`, `.claude`, `CLAUDE.local.md` and `.env*` stripped.
+   It is rebuilt for every run, so no rep sees another rep's edits.
+
+2. **A clean Claude Code.** A separate `CLAUDE_CONFIG_DIR` holds only the
+   login and cleanroom's settings: hooks off (plugin hooks included), auto-memory
+   off, no MCP servers (`--strict-mcp-config`), no skills or slash commands
+   unless an arm asks for them. Before each run, transcripts, memory, todos,
+   user-level CLAUDE.md, skills, agents and per-project history are wiped, and
+   the run's session files are moved out to the results afterwards.
+
+3. **An exact tool list.** `--tools` makes only the arm's listed built-in tools
+   exist in the session (no Task, WebFetch, Skill... unless listed).
+
+4. **A cleared environment.** Only PATH, a scratch HOME and TMPDIR, LANG and
+   the credential variable reach the agent. No SSH agent socket, no other
+   tokens, no Claude Code session or messaging sockets.
+
+5. **A Seatbelt jail** (`sandbox-exec`), written fresh for every run:
+   - reads **and writes** denied under your home, `/tmp`, the per-user temp
+     folders, the work dir, the experiment directory and the source tree;
+   - re-allowed: the arm's clone, the clean config dir, the run's scratch dir,
+     the claude binary and the toolchains you name (read-only);
+   - localhost unreachable (local servers, including memory servers);
+   - `launchctl`, `open` and `osascript` cannot run, so work cannot be handed
+     to a process outside the jail.
+
+6. **A process group.** The agent and everything it starts are killed when the
+   run ends, on timeout or not.
+
+7. **An audit.** A run counts only if it finished with `subtype: success` and
+   no error, did not time out, fired no hook (`--include-hook-events`), wrote no
+   memory file, leaked no answer-key term (`leak_terms`), and the harness's own
+   steps succeeded. Everything else is reported as excluded, never as a zero.
+
+## Threat model and limits
+
+cleanroom is built for an **honest-but-curious agent**: one that explores,
+greps the filesystem, and would use anything it finds. Against that it holds,
+and `cleanroom jail <arm>` shows exactly what is denied.
+
+It is **not** a VM. Seatbelt with `allow default` still leaves:
+
+- **The network.** The agent needs the API, so outbound traffic is open. It
+  can fetch anything public, including your experiment if you publish it.
+- **Mach services.** Not every IPC path out of the sandbox is closed.
+- **Your keychain, if you authenticate through it** (see below).
+- **`setsid` daemons.** They leave the process group; cleanroom also kills
+  any process naming the run's directories, which catches most but not all.
+
+For runs you do not trust at all, use a separate macOS user or a VM.
 
 ## Install
 
@@ -43,86 +84,118 @@ cargo build --release
 # binary at target/release/cleanroom
 ```
 
-## Authenticate the isolated config dir (once)
+Requires macOS (`sandbox-exec`) and Claude Code (`claude` on PATH).
 
-Because the clean config dir carries none of your `~/.claude`, it starts
-unauthenticated. Pick one:
+## Authenticate
 
-- **OAuth (subscription):** `cleanroom login --config <experiment.toml>` — opens
-  a fresh Claude; run `/login`, finish in the browser, `/exit`. Reused by every
-  run after that.
-- **API key (CI / automation):** `export ANTHROPIC_API_KEY=...` — inherited by
-  every run, no login needed.
+The clean config dir starts with no login. Pick one:
 
-cleanroom never reads your keychain. One exception to "carries none of your
-`~/.claude`": if your credentials live in a file (`~/.claude/.credentials.json`,
-the default on Linux), it is copied into the clean config dir so runs can
-authenticate. Nothing else from `~/.claude` is copied.
+- **A token in the environment (recommended).** Export a dedicated token from
+  `claude setup-token` as `CLAUDE_CODE_OAUTH_TOKEN`, or a spend-capped
+  `ANTHROPIC_API_KEY`. It is passed to the agent and nothing else is: the
+  keychain stays closed to the jail. The agent can read this token from its
+  environment, so use one you can revoke.
+- **Keychain login.** `cleanroom login --config <experiment.toml>` in a real
+  terminal opens a fresh Claude; run `/login`, then `/exit`. Claude Code reads
+  that login from the macOS keychain with the `security` tool, so the jail must
+  let the agent do the same: **a jailed agent can then read Claude's keychain
+  items, your main Claude token included.** cleanroom warns on every run in
+  this mode.
+
+If your organization manages Claude Code settings, they apply inside the jail
+too (for example, telemetry endpoints).
 
 ## Use
 
 ```
 cleanroom init my-exp/            # scaffold experiment.toml
-# edit it: source repo, prompt, arms, ground truth, leak terms
-cleanroom clone                   # build the clean clones + jails
-cleanroom jail <arm>              # inspect an arm's sandbox profile
-cleanroom run                     # arms × reps, jailed, memory-free
-cleanroom audit                   # re-check every run for leakage
-cleanroom score                   # keyword pre-pass + LLM judge vs ground truth
-cleanroom report                  # coverage matrix (threats × arms)
+cleanroom clone --arm <arm>       # build one arm's clone + jail, to inspect
+cleanroom jail <arm>              # print an arm's sandbox profile
+cleanroom run                     # arms × tasks × reps
+cleanroom run --arm a --task t --rep 1   # one run while iterating
+cleanroom audit                   # re-check transcripts for leaks and hooks
+cleanroom score                   # scan experiments: jailed LLM judge
+cleanroom report --out results.md
 ```
 
-Run one arm or rep while iterating: `cleanroom run --arm cold --rep 1`.
+Commands read `experiment.toml` from the current directory; pass
+`--config path/to/experiment.toml` to run one from anywhere. Keep experiments
+built on private or client code outside this repo.
 
-## An experiment is one file
+## The experiment file
 
-`experiment.toml` describes everything: the target repo and how to clone it, the
-shared prompt, the audit leak-terms, the scoring ground truth, and the arms.
-An **arm** sets the context the agent gets:
+`experiment.toml` describes the whole experiment. Unknown keys and values are
+errors.
 
-- `context = "none"` — cold, no context.
-- `context = "prepend"` — a doc prepended to the prompt (guaranteed in-loop).
-- `context = "on-disk"` — a doc dropped into the clone (tests whether the agent
-  reads it).
-- `prompt_override` + `git_diff = true` — a diff-based skill such as
-  `/security-review`, with the whole app presented as one reviewable change.
+| Section | Keys |
+|---|---|
+| `[experiment]` | `name`, `model`, `reps`, `timeout_secs`, `max_budget_usd` (per run), `check_timeout_secs`, `work_dir`, `claude_config` (share one login between experiments; a lock keeps two runs from using it at once) |
+| `[target]` | `source`, `method` = `git-archive` (default) or `copy` |
+| `[isolation]` | `resolve` (commands that print a binary the agent needs, e.g. `node -p process.execPath`; its directory goes on PATH and its install becomes readable, even behind version-manager shims), `path`, `allow_read`, `deny`, `env` (extra variable names to pass through) |
+| `[audit]` | `leak_terms` (strings that must never reach the agent), `allow_terms` |
+| `[[arm]]` | `id`, `context` = `none` / `prepend` / `on-disk`, `context_file`, `context_dest`, `overlay` (a directory copied over the clone), `tools`, `slash_commands`, `has_index`, `prompt_override`, `git_diff`, `deny_extra` |
 
-Tool policy is per-arm: `tools = "deny"` blocks Bash/Task/etc. for a pure
-read-only scan; `tools = "allow"` lets a skill use Bash/git — the OS jail still
-contains it.
+### Scan experiments
 
-## Task experiments (the agent edits code)
+A `[prompt]`, a `[scoring]` ground truth, and arms that vary the context. The
+agent's output is split into findings by `[findings] markers`. `cleanroom
+score` sends each clean run's findings to a judge that runs jailed, with no
+tools, from an empty directory; the findings are fenced as untrusted data, and
+a "found" or "partial" verdict must quote text that really appears in them.
+`cleanroom report` prints a threats × arms matrix over the scored runs.
 
-Add `[[task]]` entries and every arm runs every task, each run in a **fresh
-clone** with a baseline commit. A task has its own `prompt`, the
-`found_paths` whose reading counts as "found", and a `check` command run in
-the clone afterwards (exit 0 = the rule was applied). `[tracking]
-index_paths` marks files that count as "read the index". An arm's `overlay`
-directory is copied over the clone, which is how arms vary CLAUDE.md and
-docs. `cleanroom report` then prints index / found / applied rates per task
-and arm. See `experiments/index-format/`.
+An arm can replace the prompt with a slash command (`prompt_override =
+"/security-review"`, `slash_commands = true`) and, with `git_diff = true`, see
+the whole app as one reviewable branch.
+
+### Task experiments
+
+`[[task]]` entries turn the experiment into one where the agent edits code.
+Every arm runs every task; arms need `Edit` or `Write` in `tools`.
+
+- `found_text`: one-line strings from the doc that holds the rule. **found**
+  means one of them came back in a tool result, whether the agent used Read,
+  `cat`, `sed`, a glob or grep.
+- `[tracking] index_text`: the same, for "read the index".
+- `check`: a shell command run in the clone after the agent finishes.
+
+The check runs **jailed with no network**, under a timeout, with
+`CLEANROOM_CLONE`, `CLEANROOM_EXPERIMENT` and `CLEANROOM_GIT_DIR` set. The
+baseline git dir lives outside the clone, so the agent can neither read nor
+rewrite it, and the agent's changes (new and deleted files included) are
+staged against it before the check runs.
+
+**Check contract:** cleanroom writes a nonce line to the check's stdin. The
+rule counts as applied only if the check exits 0 **and** prints that nonce.
+Read the nonce before importing any agent-written code, and keep it private,
+so code the agent wrote cannot fake a pass by printing or exiting early. See
+`experiments/index-format/checks/lib.mjs`.
+
+`cleanroom report` prints, per task and arm: index, found, applied, and
+"read, not applied" (the agent saw the rule and still broke it).
 
 ## Worked example
 
 `experiments/index-format/` is a complete task experiment on a fictional
-storefront: five arms that differ only in how a decision index is written,
-four trap tickets, deterministic checks, and a self-test that proves the
-checks. It is the reference for how to lay out an experiment.
-
-Scan experiments (findings scored by an LLM judge against a ground truth)
-have the same layout: `experiment.toml`, `prompt.txt`, `context/` and
-`ground-truth.toml`. Keep studies built on private or client code outside
-this repo; cleanroom runs an experiment from any directory with
-`--config path/to/experiment.toml`.
+storefront: six arms that differ only in how project decisions are indexed,
+four trap tickets, behavioral checks, and `checks/selftest.py`, which proves
+the checks against untouched, wrong and correct fixes (including agent code
+that tries to fake a pass).
 
 ## Generated artifacts
 
-Everything cleanroom produces lives under `$TMPDIR/cleanroom/<name>/` — clones,
-jails, run transcripts, scores, and the clean config dir — deliberately outside
-your source tree so the jail can deny `~/projects` wholesale. Your experiment
-dir only holds inputs (`experiment.toml`, prompt, context docs, ground truth).
+Everything cleanroom writes lives under `$TMPDIR/cleanroom/<name>/` (or
+`work_dir`): clones, baselines, jails, runs and scores. Per run, `runs/`
+holds the transcript (`.jsonl`), the final answer (`.md`), the diff, the
+archived session and `audit.json` with every check above. macOS clears
+`$TMPDIR` after a few days of disuse; copy results you want to keep.
 
 ## Caveats
 
-Single-machine, macOS `sandbox-exec`. The judge is an LLM and should be
-spot-checked. n is whatever `reps` you set — treat small runs as directional.
+- macOS only (`sandbox-exec`).
+- The scan judge is an LLM. Its quotes are verified, but spot-check verdicts.
+- n is whatever `reps` you set. Treat small runs as directional.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

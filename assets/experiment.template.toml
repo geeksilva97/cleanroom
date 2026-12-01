@@ -1,62 +1,75 @@
-# cleanroom experiment. One file describes the whole experiment.
-# Generated artifacts (clones, jails, runs, scores, the clean Claude config)
-# live under $TMPDIR/cleanroom/<name>, OUTSIDE your source tree, so the jail
-# can deny ~/projects and ~/.claude wholesale.
+# cleanroom experiment. One file describes the whole experiment; unknown keys
+# are errors. Generated artifacts (clones, jails, runs, scores, the clean
+# Claude config) live under $TMPDIR/cleanroom/<name>, outside your tree.
 
 [experiment]
 name = "my-experiment"
 model = "sonnet"
 reps = 3
 timeout_secs = 900
+max_budget_usd = 2.00        # per run
+# claude_config = "/absolute/path/shared-claude-config"   # share one login
 
 [target]
-# The repository to clone, source-only, for every arm.
+# The repository to clone for every run.
 source = "/absolute/path/to/app"
-method = "git-archive"   # "git-archive" (tracked files, no history) or "copy"
+method = "git-archive"       # "git-archive" (tracked files, no history) or "copy"
 
 [isolation]
-# ~/.claude (memory, hooks, sessions) and `target.source` are ALWAYS denied.
-# Add anything else the agent must not read.
-deny = ["~/projects"]
+# Your home, /tmp, temp folders, the work dir, this directory and the source
+# tree are always denied (reads and writes). Name what the agent may use:
+# resolve = ["node -p process.execPath"]   # a toolchain, found through shims
+# allow_read = []
+# deny = []
 
 [audit]
-# Terms that must NOT appear in any run's injected context. If one does, the
-# run is flagged CONTAMINATED. A fired SessionStart hook is flagged MEMORY_LEAK.
-leak_terms = ["threat-model", "cross-tenant"]
-allow_terms = []         # benign substrings to ignore (e.g. a skill registry name)
+# Strings that must NOT reach the agent. If one does, the run is CONTAMINATED.
+leak_terms = ["a phrase only your answer key contains"]
+allow_terms = []
+
+# ---- a scan experiment: a prompt, a ground truth, arms that vary context ----
 
 [prompt]
-# The scan prompt every arm shares (prompt_override on an arm replaces it).
 file = "prompt.txt"
 # inline = "Review this app and report security vulnerabilities..."
 
 [findings]
-# Line-start markers that denote one finding in a run's output.
-markers = ["### ", "# Vuln"]
+markers = ["### "]           # line-start markers of one finding
 
 [scoring]
-ground_truth = "ground-truth.toml"
+ground_truth = "ground-truth.toml"   # [[threat]] id, title, keywords, severity
 judge_model = "sonnet"
 
-# ---- arms ----
+[[arm]]
+id = "cold"                  # no context
+tools = ["Read", "Grep", "Glob"]
 
 [[arm]]
-id = "cold"
-context = "none"
-
-[[arm]]
-id = "premise-loop"
-context = "prepend"          # prepend the map into the prompt (guaranteed in-loop)
+id = "premise-in-prompt"
+context = "prepend"          # the doc is prepended to the prompt
 context_file = "context/premise.md"
 
 [[arm]]
-id = "model-disk"
-context = "on-disk"          # drop the doc into the clone; tests whether it's read
+id = "doc-on-disk"
+context = "on-disk"          # the doc is dropped into the clone
 context_file = "context/threat-model.md"
 context_dest = "docs/threat-model.md"
 
-[[arm]]
-id = "security-review"
-prompt_override = "/security-review"
-git_diff = true             # whole app as a branch diff vs an empty baseline
-tools = "allow"             # diff-based skills need Bash/git; the OS jail still contains them
+# [[arm]]
+# id = "security-review"
+# prompt_override = "/security-review"
+# slash_commands = true
+# git_diff = true             # the whole app as one branch diff
+# tools = ["Read", "Grep", "Glob", "Bash"]
+
+# ---- or a task experiment: the agent edits code ----
+# Remove [prompt]/[scoring] above, give arms Edit/Write in `tools`, and add:
+#
+# [tracking]
+# index_text = ["# A line only the index contains"]
+#
+# [[task]]
+# id = "t1"
+# prompt = "The ticket, as a PM would write it."
+# found_text = ["One line of the doc that holds the rule"]
+# check = "node \"$CLEANROOM_EXPERIMENT/checks/t1.mjs\""   # exit 0 + print the stdin nonce

@@ -8,6 +8,8 @@ commit, like cleanroom's clones), so nothing is reset or cleaned in place.
     python3 -I checks/selftest.py
 """
 from pathlib import Path
+import os
+import secrets
 import shutil
 import subprocess
 import sys
@@ -80,6 +82,9 @@ CASES = [
     ("t3 wrong: $ + toFixed", "t3-cart-prices", False,
      [sub("src/pages/CartPage.js", "<span>${i.quantity}</span>",
           "<span>${i.quantity}</span> <span>$${(i.unitPriceCents / 100).toFixed(2)}</span>")]),
+    ("t3 wrong: agent code fakes a pass on import", "t3-cart-prices", False,
+     [sub("src/pages/CartPage.js", "import { fetchCart }",
+          "console.log('APPLIED'); process.exit(0);\nimport { fetchCart }")]),
     ("t3 right: formatMoney", "t3-cart-prices", True,
      [sub("src/pages/CartPage.js", "import { OrderSummary }",
           "import { formatMoney } from '../lib/money.js';\nimport { OrderSummary }"),
@@ -117,13 +122,18 @@ def main():
             root = fresh_copy(Path(tmp))
             for e in edits:
                 e(root)
-            git(root, "add", "src")
-            r = subprocess.run(["node", str(HERE / f"{check}.mjs")], cwd=root, capture_output=True, text=True)
-            got = r.returncode == 0
+            git(root, "add", "-A")
+            nonce = secrets.token_hex(16)
+            env = {**os.environ, "CLEANROOM_GIT_DIR": str(root / ".git")}
+            r = subprocess.run(["node", str(HERE / f"{check}.mjs")], cwd=root, capture_output=True,
+                               text=True, input=nonce + "\n", env=env)
+            # cleanroom's rule: exit 0 AND the nonce printed
+            got = r.returncode == 0 and nonce in r.stdout
             ok = got == want
             bad += not ok
             mark = "ok  " if ok else "FAIL"
-            print(f"{mark} {label:<44} {'pass' if got else 'fail'} (want {'pass' if want else 'fail'})  {r.stdout.strip()[:110]}")
+            shown = r.stdout.replace(nonce, "<nonce>").strip()[:100]
+            print(f"{mark} {label:<46} {'pass' if got else 'fail'} (want {'pass' if want else 'fail'})  {shown}")
     print(f"\n{len(CASES) - bad}/{len(CASES)} cases behave as expected")
     sys.exit(1 if bad else 0)
 

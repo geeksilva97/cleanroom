@@ -48,17 +48,22 @@ passes the existing tests:
 
 Per run, with no LLM judge:
 
-- **index**: the agent opened `docs/INDEX.md` (Read tool, or named it in a shell command)
-- **found**: it opened the doc that holds the task's rule
+- **index**: the index's text came back in a tool result (`index_text`). Shown
+  as "–" for arms with no index file.
+- **found**: one line of the task's rule came back in a tool result
+  (`found_text`), whichever way the agent read it: Read, `cat`, a glob, grep.
+  The line is identical in the split file and in `docs/DECISIONS.md`.
 - **applied**: the resulting tree passes `checks/<task>.mjs`. The checks test
   behavior (render the pages for each store, build the vendor request), not
-  the exact edit.
+  the exact edit. They run jailed with no network and must echo the nonce
+  cleanroom sends on stdin, so agent code they import cannot fake a pass.
 - **read, not applied**: found, then failed the check. This separates "the
   agent never saw it" from "the agent saw it and didn't use it".
 - turns and cost.
 
 `python3 -I checks/selftest.py` proves the checks: the untouched app fails
-every check, a correct fix passes, and the tempting wrong fixes fail.
+every check, a correct fix passes, the tempting wrong fixes fail, and agent
+code that prints "APPLIED" and exits early fails too.
 
 ## Predictions (agree on these before running)
 
@@ -77,9 +82,9 @@ cell, then the index format doesn't matter for this kind of task.
 ```
 python3 -I build.py                  # generate the arm overlays (not committed; rerun after edits)
 python3 -I checks/selftest.py        # prove the checks
-cleanroom login                      # once: authenticate the isolated config dir
-cleanroom run --task t1-checkout-blue --rep 1   # pilot: 5 runs
-cleanroom run                        # full: 5 arms × 4 tasks × reps
+export CLAUDE_CODE_OAUTH_TOKEN=...    # from `claude setup-token` (or ANTHROPIC_API_KEY)
+cleanroom run --rep 1                # pilot: 6 arms × 4 tasks, one rep each
+cleanroom run                        # full: 6 arms × 4 tasks × reps
 cleanroom report --out results.md
 ```
 
