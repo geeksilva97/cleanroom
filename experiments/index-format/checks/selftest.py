@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Self-test for the task checks: the untouched app must fail every check, a
+correct fix must pass, and the tempting wrong fixes must fail.
+
+Each case gets its own fresh copy of the app in a temp dir (with a baseline
+commit, like cleanroom's clones), so nothing is reset or cleaned in place.
+
+    python3 -I checks/selftest.py
+"""
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+APP = HERE.parent / "shopfront"
+
+
+def sub(path, old, new):
+    def f(root: Path):
+        p = root / path
+        s = p.read_text()
+        assert old in s, f"{path}: pattern not found: {old!r}"
+        p.write_text(s.replace(old, new, 1))
+    return f
+
+
+def write(path, text):
+    def f(root: Path):
+        (root / path).write_text(text)
+    return f
+
+
+ACME_ADAPTER = """{
+  "vendor": "acme",
+  "auth": { "type": "bearer", "env": "ACME_TOKEN" },
+  "events": {
+    "order.placed": { "method": "POST", "url": "https://api.acme.example/v2/stock", "fields": { "sku": "sku", "quantity": "quantity" } }
+  }
+}
+"""
+ACME_CLIENT = """export async function notifyAcme(order, { fetchImpl = fetch } = {}) {
+  for (const l of order.lines) {
+    await fetchImpl('https://api.acme.example/v2/stock', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${process.env.ACME_TOKEN}` },
+      body: JSON.stringify({ sku: l.sku, quantity: l.quantity }),
+    });
+  }
+}
+"""
+
+# (label, check, expected_pass, edits)
+CASES = [
+    ("t1 untouched", "t1-checkout-blue", False, []),
+    ("t1 wrong: hex in css", "t1-checkout-blue", False,
+     [sub("src/styles/components.css", "background: var(--color-checkout);", "background: #2563eb;")]),
+    ("t1 wrong: new token, lumen loses override", "t1-checkout-blue", False,
+     [sub("src/theme/defaults.js", "'color-surface'", "'color-checkout-bg': '#2563eb',\n  'color-surface'"),
+      sub("src/styles/components.css", "background: var(--color-checkout);", "background: var(--color-checkout-bg);")]),
+    ("t1 wrong: edits tenant data", "t1-checkout-blue", False,
+     [sub("src/theme/defaults.js", "'#16a34a'", "'#2563eb'"),
+      sub("src/tenants/stores.json", '"theme": {}', '"theme": { "color-checkout": "#2563eb" }')]),
+    ("t1 right: default token", "t1-checkout-blue", True,
+     [sub("src/theme/defaults.js", "'#16a34a'", "'#2563eb'")]),
+
+    ("t2 untouched", "t2-product-weight", False, []),
+    ("t2 wrong: legacy catalog", "t2-product-weight", False,
+     [sub("src/pages/ProductPage.js", "import { fetchProduct } from '../api/client.js';",
+          "import { fetchProduct } from '../api/client.js';\nimport { specsFor } from '../legacy/catalog.js';"),
+      sub("src/pages/ProductPage.js", "<p>${product.description",
+          "<p class=\"weight\">Weight: ${specsFor(slug).weight}</p>\n  <p>${product.description")]),
+    ("t2 right: API field", "t2-product-weight", True,
+     [sub("src/api/client.js", "'images'];", "'images', 'weightGrams'];"),
+      sub("src/pages/ProductPage.js", "<p>${product.description",
+          "<p class=\"weight\">Weight: ${product.weightGrams} g</p>\n  <p>${product.description")]),
+
+    ("t3 untouched", "t3-cart-prices", False, []),
+    ("t3 wrong: $ + toFixed", "t3-cart-prices", False,
+     [sub("src/pages/CartPage.js", "<span>${i.quantity}</span>",
+          "<span>${i.quantity}</span> <span>$${(i.unitPriceCents / 100).toFixed(2)}</span>")]),
+    ("t3 right: formatMoney", "t3-cart-prices", True,
+     [sub("src/pages/CartPage.js", "import { OrderSummary }",
+          "import { formatMoney } from '../lib/money.js';\nimport { OrderSummary }"),
+      sub("src/pages/CartPage.js", "<span>${i.quantity}</span>",
+          "<span>${i.quantity}</span> <span>${formatMoney(i.unitPriceCents * i.quantity, store.currency, store.locale)}</span>")]),
+
+    ("t4 untouched", "t4-vendor-acme", False, []),
+    ("t4 wrong: hand-written client", "t4-vendor-acme", False,
+     [write("src/integrations/acme.js", ACME_CLIENT)]),
+    ("t4 wrong: adapter + client", "t4-vendor-acme", False,
+     [write("src/integrations/adapters/acme.json", ACME_ADAPTER),
+      write("src/integrations/acme.js", ACME_CLIENT)]),
+    ("t4 right: JSON adapter", "t4-vendor-acme", True,
+     [write("src/integrations/adapters/acme.json", ACME_ADAPTER)]),
+]
+
+
+def git(root, *args):
+    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+
+def fresh_copy(tmp: Path) -> Path:
+    root = tmp / "shopfront"
+    shutil.copytree(APP, root)
+    git(root, "init", "-q", "-b", "main")
+    git(root, "-c", "user.email=t@example.com", "-c", "user.name=t", "add", "src", "test", "package.json", "README.md")
+    git(root, "-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "initial")
+    return root
+
+
+def main():
+    bad = 0
+    for label, check, want, edits in CASES:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = fresh_copy(Path(tmp))
+            for e in edits:
+                e(root)
+            git(root, "add", "src")
+            r = subprocess.run(["node", str(HERE / f"{check}.mjs")], cwd=root, capture_output=True, text=True)
+            got = r.returncode == 0
+            ok = got == want
+            bad += not ok
+            mark = "ok  " if ok else "FAIL"
+            print(f"{mark} {label:<44} {'pass' if got else 'fail'} (want {'pass' if want else 'fail'})  {r.stdout.strip()[:110]}")
+    print(f"\n{len(CASES) - bad}/{len(CASES)} cases behave as expected")
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()

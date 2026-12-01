@@ -1,0 +1,11 @@
+{
+  "vendor": "shipfast",
+  "auth": { "type": "header", "header": "x-api-key", "env": "SHIPFAST_KEY" },
+  "events": {
+    "order.placed": {
+      "method": "POST",
+      "url": "https://api.shipfast.example/v1/shipments",
+      "fields": { "reference": "orderId", "sku": "sku", "qty": "quantity" }
+    }
+  }
+}
