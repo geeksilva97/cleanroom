@@ -124,3 +124,34 @@ and labeled exploratory.
 - **The ticket conflicts with the rule** in t14 and t16, as t1 did in the
   first study. t14's check also requires the icon the ticket asked for, so
   leaving the button untouched does not pass.
+
+## Addendum 1 (1 December 2026, 18:35, during the runs)
+
+**What happened.** A Sonnet titles run on t14 read 0016 and declined to make
+the change. It changed nothing, quoted the rule, and offered compliant
+options. The t14 check requires the icon the ticket asked for, so it scored
+this run as "read, not applied". The same can happen on any ticket where the
+rule conflicts with the request (t14, t15, t16 most plausibly): declining
+and asking is a reasonable way to follow the rule.
+
+At this point, these results had been seen:
+
+- every model's no-index arm;
+- the first 24 Haiku titles runs, all applied;
+- 64 Sonnet titles runs (60 applied) and 6 summaries runs;
+- 15 Opus titles runs.
+
+No Haiku summaries or triggers run had been seen.
+
+**What changes.** Nothing in the primary analysis: C1–C4 are scored exactly
+as written above. A sensitivity analysis is added and reported next to them:
+
+- a run counts as **declined under the rule** if the agent changed no file,
+  and its final answer names the relevant record's number (for example
+  "0016");
+- such runs are rescored as applied;
+- C1–C4 are recomputed;
+- the rule applies to every ticket and every arm, not only t14.
+
+If the two analyses disagree on C1, the report gives both. The primary
+analysis stays the result of record.
