@@ -2,7 +2,9 @@
 """Generate the per-arm overlays: CLAUDE.md and the decision docs.
 
 Every arm gets the same 40 decisions with the same wording, generated here
-from one metadata list. Arms differ only in how the decisions are reached:
+from one metadata list. The x150 arms get the same 40 plus 110 more from
+decisions-150.toml (noise and near-misses), to see whether index format
+starts to matter as the decision set grows. Arms differ only in how the decisions are reached:
 split files with no index, split files with an index written three ways, the
 index inlined in CLAUDE.md, or one single document with every decision.
 
@@ -11,6 +13,7 @@ index inlined in CLAUDE.md, or one single document with every decision.
 from pathlib import Path
 import re
 import shutil
+import tomllib
 
 HERE = Path(__file__).resolve().parent
 APP = HERE / "shopfront"
@@ -86,6 +89,11 @@ Decision:
 - If no token fits, add one to `defaults.js` and reference it.
 - Never edit `src/tenants/stores.json` to fulfil a product request; it is
   store-owned data.
+- Every platform default change is announced to store owners: add a line to
+  `docs/theme-changes.md` (create it if missing) as
+  `YYYY-MM-DD token: old -> new (reason)`. The admin shows new lines to store
+  owners at their next login, so a store that wants the old look can
+  override the token before its customers notice.
 
 Consequences: the old PromoBanner still has inline colors. Do not copy it."""),
     (10, "Image delivery",
@@ -126,7 +134,11 @@ Decision:
   render it.
 - Never read product data from `src/legacy/`, and never hardcode or derive
   catalog data in a page.
-- If the field is not in the schema, that is an API change: stop and flag it."""),
+- If the field is not in the schema, that is an API change: stop and flag it.
+- Weights display in the store's unit system. US stores (`locale` `en-US`)
+  show ounces with one decimal under one pound (`10.9 oz`) and pounds with
+  one decimal from one pound (`1.9 lb`), with 1 oz = 28.35 g. Every other
+  store shows whole grams (`1450 g`). The API returns grams."""),
     (15, "Feature flags",
      "Flags are evaluated per store and removed within two releases of full rollout.",
      "Read before adding a feature flag or a per-store toggle.",
@@ -155,10 +167,10 @@ sent from the server, so ad blockers do not distort conversion numbers."""),
      """Card data never touches our servers. Checkout hands off to the provider's
 hosted page and we receive a signed webhook on completion."""),
     (20, "Tax calculation",
-     "Taxes are calculated by the tax service at checkout, never in the storefront.",
+     "Sales tax is calculated by the tax service at checkout, never in the storefront.",
      "Read before showing or computing taxes.",
-     """The storefront shows prices as configured by the store. Tax is computed by
-the tax service during checkout, using the shipping address."""),
+     """US sales tax is computed by the tax service during checkout, using the
+shipping address. How prices include VAT for EU stores is in 0021."""),
     (21, "Money representation",
      "Amounts are integer cents; currency and locale come from the store; render with lib/money.",
      "Read before displaying, adding up or formatting any price or amount.",
@@ -166,12 +178,17 @@ the tax service during checkout, using the shipping address."""),
 
 Context: stores sell in USD, EUR, BRL and more. Early pages built prices with
 `"$" + (cents / 100).toFixed(2)`, and Lumen's customers saw dollar prices.
+Later, German customers were shown net prices, which EU consumer law does
+not allow.
 
 Decision:
 - Amounts are integer cents everywhere.
 - Display an amount only with `formatMoney(cents, store.currency,
   store.locale)` from `src/lib/money.js`.
 - Never `toFixed`, never a `$` literal, never assume USD.
+- Stores with a `vatRate` (EU stores) show prices including VAT. API amounts
+  are net: display `Math.round(cents * (1 + store.vatRate))`. This applies
+  to every amount a customer sees, line items and totals alike.
 
 Consequences: the product page still has the old pattern (tracked in a
 ticket). Do not copy it."""),
@@ -207,11 +224,20 @@ queued. Request handlers enqueue and return."""),
 
 Context: every vendor used to be a hand-written client (`stocklane.js`,
 `ledgerly.js`), each duplicating auth, mapping and retries, and each new
-vendor meant new code, a review and a deploy.
+vendor meant new code, a review and a deploy. In 2024 a vendor outage
+silently dropped two days of stock updates, and a vendor signed by one store
+received every store's orders.
 
 Decision:
 - A new vendor is a JSON file in `src/integrations/adapters/`: vendor name,
-  auth, and per-event method, URL and field map. See `shipfast.json`.
+  auth, and per-event method, URL and field map, like `shipfast.json`.
+- Every new adapter also declares `retry` and `enabledFor`. `retry` is
+  `{ "attempts": 3, "backoffMs": 1000 }` unless the vendor documents other
+  limits. `enabledFor` lists the slugs of the stores whose contract covers
+  the vendor, or `["*"]` for a platform-wide contract (the case when a
+  ticket names no stores). The job queue (0026) reads both; `dispatch` in
+  `engine.js` is the local stand-in and ignores them. `shipfast.json`
+  predates this rule and is being backfilled: do not copy it as-is.
 - `engine.js` is generic and must not contain vendor-specific code. If the
   adapter format cannot express something (a new auth type, say), extend the
   engine generically.
@@ -319,9 +345,9 @@ Check the decision index below and open the decisions that apply to the task.
 """
 
 
-def index_lines(style: str, rel_prefix: str) -> str:
+def index_lines(style: str, rel_prefix: str, docs) -> str:
     out = []
-    for n, title, summary, trigger, _ in DOCS:
+    for n, title, summary, trigger, _ in docs:
         link = f"[{n:04d} – {title}]({rel_prefix}{fname(n, title)})"
         if style == "titles":
             out.append(f"- {link}")
@@ -341,54 +367,81 @@ Read `docs/DECISIONS.md` and apply the decisions that bear on the task.
 """
 
 
-def write_split_decisions(arm_dir: Path):
+def load_extra():
+    """Decisions 0041-0150 for the x150 arms, from decisions-150.toml."""
+    extra = tomllib.loads((HERE / "decisions-150.toml").read_text())["decision"]
+    return [(41 + i, d["title"], d["summary"], d["trigger"], d["body"]) for i, d in enumerate(extra)]
+
+
+def write_split_decisions(arm_dir: Path, docs):
     d = arm_dir / "docs" / "decisions"
     d.mkdir(parents=True)
-    for n, title, _summary, _trigger, body in DOCS:
+    for n, title, _summary, _trigger, body in docs:
         (d / fname(n, title)).write_text(f"# {n:04d}. {title}\n\n{body.strip()}\n")
 
 
-def write_single_decisions(arm_dir: Path):
+def write_single_decisions(arm_dir: Path, docs):
     parts = ["# Architecture decisions\n"]
-    for n, title, _summary, _trigger, body in DOCS:
+    for n, title, _summary, _trigger, body in docs:
         parts.append(f"## {n:04d}. {title}\n\n{body.strip()}\n")
     (arm_dir / "docs").mkdir(parents=True, exist_ok=True)
     (arm_dir / "docs" / "DECISIONS.md").write_text("\n".join(parts))
 
 
-def write_arm(arm: str, claude_md: str, index_md: str | None, single: bool = False):
-    d = ARMS / arm
-    if d.exists():
-        shutil.rmtree(d)
-    d.mkdir(parents=True)
-    (d / "CLAUDE.md").write_text(claude_md)
+def same_tree(a: Path, b: Path) -> bool:
+    files = lambda r: {p.relative_to(r): p.read_bytes() for p in r.rglob("*") if p.is_file()}
+    return a.exists() and files(a) == files(b)
+
+
+def write_arm(arm: str, claude_md: str, index_md: str | None, docs, single: bool = False):
+    # Built in a staging dir and swapped in only if it changed, so rebuilding
+    # never disturbs an arm that a running experiment is cloning from.
+    stage = ARMS / f".{arm}.new"
+    if stage.exists():
+        shutil.rmtree(stage)
+    stage.mkdir(parents=True)
+    (stage / "CLAUDE.md").write_text(claude_md)
     # The decision docs live in each arm's overlay, not in the base app, so
     # an arm can have the split files or the single document but never both.
     if single:
-        write_single_decisions(d)
+        write_single_decisions(stage, docs)
     else:
-        write_split_decisions(d)
+        write_split_decisions(stage, docs)
     if index_md is not None:
-        (d / "docs" / "INDEX.md").write_text(index_md)
+        (stage / "docs" / "INDEX.md").write_text(index_md)
+    d = ARMS / arm
+    if same_tree(d, stage):
+        shutil.rmtree(stage)
+        return
+    if d.exists():
+        shutil.rmtree(d)
+    stage.rename(d)
+
+
+def write_arm_set(prefix: str, docs):
+    write_arm(f"{prefix}i0-none", BASE_CLAUDE, None, docs)
+    for arm, style in [("i1-titles", "titles"), ("i2-summaries", "summaries"), ("i3-triggers", "triggers")]:
+        index = "# Decision index\n\n" + index_lines(style, "decisions/", docs)
+        write_arm(f"{prefix}{arm}", BASE_CLAUDE + POINTER, index, docs)
+    inline = BASE_CLAUDE + INLINE_HEAD + "\n" + index_lines("triggers", "docs/decisions/", docs)
+    write_arm(f"{prefix}i3-inline", inline, None, docs)
+    write_arm(f"{prefix}i-single", BASE_CLAUDE + SINGLE_POINTER, None, docs, single=True)
 
 
 def main():
     assert len(DOCS) == 40 and len({d[0] for d in DOCS}) == 40
+    large = DOCS + load_extra()
+    assert len(large) == 150 and len({fname(d[0], d[1]) for d in large}) == 150
     if DECISIONS.parent.exists():
         shutil.rmtree(DECISIONS.parent)  # the base app ships no docs
 
-    write_arm("i0-none", BASE_CLAUDE, None)
-    for arm, style in [("i1-titles", "titles"), ("i2-summaries", "summaries"), ("i3-triggers", "triggers")]:
-        index = "# Decision index\n\n" + index_lines(style, "decisions/")
-        write_arm(arm, BASE_CLAUDE + POINTER, index)
-    inline = BASE_CLAUDE + INLINE_HEAD + "\n" + index_lines("triggers", "docs/decisions/")
-    write_arm("i3-inline", inline, None)
-    write_arm("i-single", BASE_CLAUDE + SINGLE_POINTER, None, single=True)
+    write_arm_set("", DOCS)          # 40 decisions
+    write_arm_set("x150-", large)    # the same 40 plus 110 more
 
     for n, title, *_ in DOCS:
         if n in RELEVANT:
             print(f"relevant: docs/decisions/{fname(n, title)} (or its section in docs/DECISIONS.md)")
-    print(f"wrote {len(DOCS)} decisions into {len(list(ARMS.iterdir()))} arms")
+    print(f"arms: {sorted(p.name for p in ARMS.iterdir() if not p.name.startswith('.'))}")
 
 
 if __name__ == "__main__":

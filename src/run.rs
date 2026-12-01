@@ -55,17 +55,33 @@ pub fn run_experiment(
         );
     }
 
+    // Runs that error before doing any work usually share one cause (auth,
+    // quota, an outage). A few in a row stop the experiment instead of
+    // writing a stream of empty results.
+    const MAX_STILLBORN: u32 = 3;
+    let mut stillborn = 0;
     for arm in &arms {
         for task in &tasks {
             for &rep in &reps_iter {
-                run_one(ws, &claude, arm, task, rep)?;
+                if run_one(ws, &claude, arm, task, rep)? {
+                    stillborn += 1;
+                    if stillborn >= MAX_STILLBORN {
+                        bail!(
+                            "{MAX_STILLBORN} runs in a row errored before doing any work; stopping. \
+                             See the last run's .md for the error."
+                        );
+                    }
+                } else {
+                    stillborn = 0;
+                }
             }
         }
     }
     Ok(())
 }
 
-fn run_one(ws: &Workspace, claude: &Path, arm: &Arm, task: &Task, rep: u32) -> Result<()> {
+/// Returns whether the run errored before doing any work.
+fn run_one(ws: &Workspace, claude: &Path, arm: &Arm, task: &Task, rep: u32) -> Result<bool> {
     let has_tasks = !ws.cfg.tasks.is_empty();
     let label = if task.is_implicit() {
         arm.id.clone()
@@ -190,9 +206,10 @@ fn run_one(ws: &Workspace, claude: &Path, arm: &Arm, task: &Task, rep: u32) -> R
 
     if out.auth_error() {
         bail!(
-            "{label} rep {rep}: not authenticated. Export CLAUDE_CODE_OAUTH_TOKEN (from `claude \
-             setup-token`) or ANTHROPIC_API_KEY, or run `cleanroom login` in a real terminal. \
-             Stopping before burning more runs."
+            "{label} rep {rep}: not authenticated ({}). Export CLAUDE_CODE_OAUTH_TOKEN (from \
+             `claude setup-token`) or ANTHROPIC_API_KEY. A keychain login cannot refresh an \
+             expired token from inside the jail. Stopping before burning more runs.",
+            out.result.lines().next().unwrap_or("")
         );
     }
 
@@ -218,7 +235,7 @@ fn run_one(ws: &Workspace, claude: &Path, arm: &Arm, task: &Task, rep: u32) -> R
     if !unexpected_tools.is_empty() {
         println!("    note: session exposed tools not in the arm's list: {}", unexpected_tools.join(", "));
     }
-    Ok(())
+    Ok(out.stillborn())
 }
 
 fn yn(b: bool) -> &'static str {

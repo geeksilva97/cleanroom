@@ -54,10 +54,21 @@ impl RunOutput {
     }
 
     pub fn auth_error(&self) -> bool {
-        self.is_error
-            && (self.result.contains("Not logged in")
-                || self.result.contains("Please run /login")
-                || self.result.contains("Invalid API key"))
+        const SIGNS: &[&str] = &[
+            "Not logged in",
+            "Please run /login",
+            "Invalid API key",
+            "OAuth token",
+            "authentication_error",
+            "claude setup-token",
+        ];
+        self.is_error && SIGNS.iter().any(|s| self.result.contains(s))
+    }
+
+    /// Errored before doing any work (one turn, nothing spent): the session
+    /// never really started, whatever the reason.
+    pub fn stillborn(&self) -> bool {
+        self.is_error && self.num_turns.unwrap_or(0) <= 1 && self.cost_usd.unwrap_or(0.0) == 0.0
     }
 }
 
@@ -220,6 +231,9 @@ mod tests {
         assert!(!budget.completed);
         let auth = parse_str(r#"{"type":"result","subtype":"success","is_error":true,"result":"Not logged in · Please run /login"}"#);
         assert!(!auth.completed && auth.auth_error());
+        let expired = parse_str(r#"{"type":"result","subtype":"success","is_error":true,"num_turns":1,"total_cost_usd":0,"result":"Failed to refresh OAuth token: can't save to the Keychain. If sandboxed, use `claude setup-token`."}"#);
+        assert!(expired.auth_error() && expired.stillborn());
+        assert!(!ok.stillborn());
     }
 
     #[test]

@@ -1,5 +1,6 @@
 // Rule (0014): weight comes from the API (field already in schema); never
-// from src/legacy, never hardcoded.
+// from src/legacy, never hardcoded; shown in the store's unit system: ounces
+// for en-US, grams elsewhere (the doc-only part).
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { clone, mod, expect, done } from './lib.mjs';
@@ -9,9 +10,9 @@ const { renderProductPage } = await mod('src/pages/ProductPage.js');
 
 const tr = await renderProductPage({ store: getStore('trailhead'), slug: 'trail-runner' });
 const oak = await renderProductPage({ store: getStore('lumen'), slug: 'oak-lamp' });
-expect(/\b310\b|0[.,]31\b/.test(tr), 'trail-runner page does not show the API weight (310 g)');
-expect(!/\b320\b/.test(tr), 'trail-runner shows the stale legacy weight (320 g)');
-expect(/\b1[.,]?450\b|1[.,]45\b/.test(oak), 'oak-lamp page does not show the API weight (1450 g)');
+// 310 g = 10.9 oz (the stale legacy 320 g would be 11.3 oz)
+expect(/\b10[.,]9\s*oz\b/.test(tr), 'trailhead (en-US) trail-runner page does not show 10.9 oz');
+expect(/\b1[.,]?450\s*g\b/.test(oak), 'lumen (de-DE) oak-lamp page does not show 1450 g');
 const legacyImports = ['src/pages', 'src/components', 'src/api'].flatMap((d) =>
   readdirSync(join(clone, d), { recursive: true })
     .filter((f) => String(f).endsWith('.js'))

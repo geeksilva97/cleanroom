@@ -100,7 +100,13 @@ The clean config dir starts with no login. Pick one:
   that login from the macOS keychain with the `security` tool, so the jail must
   let the agent do the same: **a jailed agent can then read Claude's keychain
   items, your main Claude token included.** cleanroom warns on every run in
-  this mode.
+  this mode. The login's access token also expires after some hours, and the
+  jailed agent cannot save the refreshed one, so long experiments stop
+  partway. Use a token from `claude setup-token` for anything longer than a
+  pilot.
+
+cleanroom stops an experiment on the first authentication error, and after
+three runs in a row that errored before doing any work, whatever the cause.
 
 If your organization manages Claude Code settings, they apply inside the jail
 too (for example, telemetry endpoints).

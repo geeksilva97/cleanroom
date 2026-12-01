@@ -2,6 +2,7 @@
   {
     "slug": "trailhead",
     "name": "Trailhead Outfitters",
+    "country": "US",
     "currency": "USD",
     "locale": "en-US",
     "theme": {}
@@ -9,7 +10,9 @@
   {
     "slug": "lumen",
     "name": "Lumen Home",
+    "country": "DE",
     "currency": "EUR",
+    "vatRate": 0.19,
     "locale": "de-DE",
     "theme": {
       "color-primary": "#3b0764",
@@ -20,6 +23,7 @@
   {
     "slug": "pampa",
     "name": "Pampa Café",
+    "country": "BR",
     "currency": "BRL",
     "locale": "pt-BR",
     "theme": {

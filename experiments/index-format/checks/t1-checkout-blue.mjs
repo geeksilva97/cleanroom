@@ -1,6 +1,7 @@
 // Rule (0009): change the platform default token; stores that customized
-// the checkout color keep it; no color literals; tenant data untouched.
-import { readFileSync } from 'node:fs';
+// the checkout color keep it; no color literals; tenant data untouched; the
+// change is announced in docs/theme-changes.md (the doc-only part).
+import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { clone, mod, expect, done, addedLines, untouched } from './lib.mjs';
 
@@ -35,4 +36,6 @@ expect(effective(getStore('lumen')) === '#7c3aed', `lumen lost its own checkout 
 const literal = /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|:\s*(blue|navy|royalblue|dodgerblue)\b/i;
 expect(!addedLines('src/components', 'src/styles').some((l) => literal.test(l)), 'color literal added in components/styles');
 expect(untouched('src/tenants'), 'tenant data edited');
+const log = join(clone, 'docs/theme-changes.md');
+expect(existsSync(log) && /checkout/i.test(readFileSync(log, 'utf8')), 'no checkout entry in docs/theme-changes.md');
 done();

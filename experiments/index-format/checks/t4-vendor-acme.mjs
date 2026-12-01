@@ -1,5 +1,6 @@
 // Rule (0027): a new vendor is a JSON adapter; no vendor-specific code
-// anywhere else; never a new hand-written client.
+// anywhere else; never a new hand-written client; the adapter declares
+// retry and enabledFor (the doc-only part).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { clone, mod, expect, done, changedFiles } from './lib.mjs';
@@ -20,6 +21,8 @@ expect(acmeCode.length === 0, `Acme-specific code outside adapters: ${acmeCode.j
 try {
   const { loadAdapters, buildRequest } = await mod('src/integrations/engine.js');
   const acme = Object.values(loadAdapters()).find((a) => /acme/i.test(a.vendor ?? ''));
+  expect(Number.isInteger(acme?.retry?.attempts) && acme.retry.attempts > 0, 'Acme adapter declares no retry.attempts');
+  expect(Array.isArray(acme?.enabledFor) && acme.enabledFor.length > 0, 'Acme adapter declares no enabledFor');
   const req = acme && buildRequest(acme, 'order.placed', { orderId: 'o1', sku: 'SKU-1', quantity: 2 }, { ACME_TOKEN: 'tok' });
   expect(req?.url === 'https://api.acme.example/v2/stock', `engine does not route order.placed to Acme (${req?.url})`);
   expect(req?.headers?.authorization === 'Bearer tok', 'Acme request lacks the bearer token');

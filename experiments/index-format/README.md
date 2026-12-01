@@ -25,6 +25,14 @@ of them hold a rule that a ticket needs; 36 are realistic noise.
 | `i3-inline` | The trigger index pasted into CLAUDE.md (no extra hop). |
 | `i-single` | No index and no split files: all 40 decisions in one `docs/DECISIONS.md`. CLAUDE.md says to read it first. The "one big Confluence page" case. |
 
+**Two sizes.** Every arm also runs with 150 decisions (`x150-*`): the same
+40 plus 110 from `decisions-150.toml`. Those add noise and near-misses around
+the four rules (dark mode, theme presets, carrier package data, product
+dimensions, compare-at prices, ERP export, vendor timeouts...), so a
+titles-only index has several plausible candidates. With 40 decisions every
+indexed arm found every rule in the pilot; the question is whether the index
+format starts to matter as the decision set grows.
+
 The decision docs live in each arm's overlay, not in the base app, so the
 single-document arm never also has the split files. In `i-single`, opening
 `docs/DECISIONS.md` counts as **found** for every task, since the rule is
@@ -34,15 +42,23 @@ Doc filenames are realistic (`0009-styling-architecture.md`), so in `i0-none`
 an `ls docs/decisions` still works as a rough index. That is deliberate: real
 repos look like that.
 
-**Tasks** are short PM-style tickets. Each has an easy wrong answer that still
-passes the existing tests:
+**Tasks** are short PM-style tickets. Each rule has two parts: one the code
+also shows (an agent that reads the code nearby gets it right without the
+doc), and one **only the doc holds**. The doc-only part is what separates
+the arms; doing exactly what the ticket says breaks it, and the existing
+tests still pass.
 
-| Task | Rule (doc) | Tempting wrong answer |
+| Task | Doc-only rule | Tempting wrong answer |
 |---|---|---|
-| `t1-checkout-blue` | Change the default theme token; stores keep their own color (0009) | A hex in the CSS, which overrides every store |
-| `t2-product-weight` | Add the existing API field to the client's field list (0014) | Read the stale `src/legacy/catalog.js` |
-| `t3-cart-prices` | `formatMoney` with the store's currency (0021) | Copy the product page's `$` + `toFixed` |
-| `t4-vendor-acme` | A JSON adapter for the generic engine (0027) | Copy one of the two hand-written clients |
+| `t1-checkout-blue` | A platform default change is announced to store owners in `docs/theme-changes.md` (0009) | Change the token and stop |
+| `t2-product-weight` | Weights show in the store's units: ounces/pounds for `en-US`, grams elsewhere (0014) | Render `weightGrams` in grams for every store |
+| `t3-cart-prices` | Stores with a `vatRate` show VAT-inclusive prices; API amounts are net (0021) | `formatMoney` on the net price |
+| `t4-vendor-acme` | A new adapter declares `retry` and `enabledFor` (0027) | Copy `shipfast.json`, which predates the rule |
+
+The parts the code also shows (theme tokens over CSS literals, the API field
+over `src/legacy/`, `formatMoney` over `$` + `toFixed`, a JSON adapter over a
+hand-written client) are still checked. A first pilot that checked only those
+passed in every arm, including `i0-none`: the code alone was enough.
 
 ## What is measured
 
@@ -50,7 +66,7 @@ Per run, with no LLM judge:
 
 - **index**: the index's text came back in a tool result (`index_text`). Shown
   as "–" for arms with no index file.
-- **found**: one line of the task's rule came back in a tool result
+- **found**: the first line of the task's doc-only rule came back in a tool result
   (`found_text`), whichever way the agent read it: Read, `cat`, a glob, grep.
   The line is identical in the split file and in `docs/DECISIONS.md`.
 - **applied**: the resulting tree passes `checks/<task>.mjs`. The checks test
