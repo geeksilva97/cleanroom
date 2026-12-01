@@ -1,6 +1,8 @@
-//! Aggregate per-run verdicts into a coverage matrix (threats × arms).
+//! Aggregate results. Scan experiments: a coverage matrix (threats × arms)
+//! over scored clean runs. Task experiments: index / found / applied rates per
+//! task and arm over clean runs, with excluded runs counted separately.
 
-use crate::config::GroundTruth;
+use crate::config::{Arm, GroundTruth};
 use crate::score::Verdict;
 use crate::workspace::Workspace;
 use anyhow::{Context, Result};
@@ -16,18 +18,19 @@ pub fn report(ws: &Workspace) -> Result<String> {
         .as_ref()
         .context("no [scoring] section in experiment.toml")?;
     let gt = GroundTruth::load(&ws.resolve(&scoring.ground_truth))?;
-    let reps = ws.cfg.experiment.reps;
 
-    // counts[(arm, threat)] = (found, partial)
+    // counts[(arm, threat)] = (found, partial); scored[arm] = runs scored
     let mut counts: HashMap<(String, String), (u32, u32)> = HashMap::new();
+    let mut scored: HashMap<String, u32> = HashMap::new();
     for arm in &ws.cfg.arms {
-        for rep in 1..=reps {
-            let p = ws.scores_dir().join(format!("{}-r{}.json", arm.id, rep));
+        for rep in 1..=ws.cfg.experiment.reps {
+            let p = ws.scores_dir().join(format!("{}__r{}.json", arm.id, rep));
             if !p.exists() {
                 continue;
             }
             let verdicts: Vec<Verdict> = serde_json::from_str(&std::fs::read_to_string(&p)?)
                 .with_context(|| format!("reading {}", p.display()))?;
+            *scored.entry(arm.id.clone()).or_insert(0) += 1;
             for v in verdicts {
                 let e = counts.entry((arm.id.clone(), v.id.clone())).or_insert((0, 0));
                 match v.verdict.as_str() {
@@ -42,33 +45,28 @@ pub fn report(ws: &Workspace) -> Result<String> {
     let mut out = String::new();
     out.push_str(&format!("# {} — coverage\n\n", ws.cfg.experiment.name));
     out.push_str(&format!(
-        "Cells show found / {reps} reps (+N partial). Model: {}, n={reps} per arm.\n\n",
+        "Cells show found / n scored clean runs (+N partial). Model: {}.\n\n",
         ws.cfg.experiment.model
     ));
-
-    // header
     out.push_str("| Threat |");
     for arm in &ws.cfg.arms {
-        out.push_str(&format!(" {} |", arm.id));
+        out.push_str(&format!(" {} (n={}) |", arm.id, scored.get(&arm.id).copied().unwrap_or(0)));
     }
-    out.push('\n');
-    out.push_str("|---|");
+    out.push_str("\n|---|");
     for _ in &ws.cfg.arms {
         out.push_str("---|");
     }
     out.push('\n');
-
     for t in &gt.threats {
-        out.push_str(&format!("| {} {} |", t.id, t.title));
+        let sev = t.severity.as_deref().map(|s| format!(" ({s})")).unwrap_or_default();
+        out.push_str(&format!("| {} {}{sev} |", t.id, t.title));
         for arm in &ws.cfg.arms {
-            let (f, p) = counts
-                .get(&(arm.id.clone(), t.id.clone()))
-                .copied()
-                .unwrap_or((0, 0));
+            let n = scored.get(&arm.id).copied().unwrap_or(0);
+            let (f, p) = counts.get(&(arm.id.clone(), t.id.clone())).copied().unwrap_or((0, 0));
             if p > 0 {
-                out.push_str(&format!(" {f}/{reps} +{p}p |"));
+                out.push_str(&format!(" {f}/{n} +{p}p |"));
             } else {
-                out.push_str(&format!(" {f}/{reps} |"));
+                out.push_str(&format!(" {f}/{n} |"));
             }
         }
         out.push('\n');
@@ -77,65 +75,68 @@ pub fn report(ws: &Workspace) -> Result<String> {
 }
 
 #[derive(Default, Clone, Copy)]
-struct Cell {
-    runs: u32,
-    excluded: u32,
-    index: u32,
-    found: u32,
-    applied: u32,
-    found_not_applied: u32,
-    turns: u64,
-    cost: f64,
+pub struct Cell {
+    pub runs: u32,
+    pub excluded: u32,
+    pub index: u32,
+    pub found: u32,
+    pub applied: u32,
+    pub found_not_applied: u32,
+    pub turns: u64,
+    pub cost: f64,
 }
 
-/// Task experiments: per task, one row per arm with index-read, found and
-/// applied rates over clean runs. Contaminated or incomplete runs are
-/// counted separately and left out of the rates.
+impl Cell {
+    fn add(&mut self, c: &Cell) {
+        self.runs += c.runs;
+        self.excluded += c.excluded;
+        self.index += c.index;
+        self.found += c.found;
+        self.applied += c.applied;
+        self.found_not_applied += c.found_not_applied;
+        self.turns += c.turns;
+        self.cost += c.cost;
+    }
+}
+
 fn task_report(ws: &Workspace) -> Result<String> {
     let mut out = String::new();
     out.push_str(&format!("# {} — results\n\n", ws.cfg.experiment.name));
     out.push_str(&format!(
-        "Model: {}. Rates are over clean runs only.\n\n\
-- **index**: opened an index path ({})\n\
-- **found**: opened a doc that holds the rule\n\
+        "Model: {}. Rates are over clean runs only; excluded runs (errored, timed out, \
+contaminated, harness errors) are counted separately.\n\n\
+- **index**: the index reached the agent through a tool result (– for arms without an index file)\n\
+- **found**: the text of the rule reached the agent through a tool result\n\
 - **applied**: the resulting tree passes the task's check\n\
-- **read, not applied**: found but failed the check\n\n",
-        ws.cfg.experiment.model,
-        ws.cfg.tracking.index_paths.join(", ")
+- **read, not applied**: found, then failed the check\n\n",
+        ws.cfg.experiment.model
     ));
 
-    let mut totals: Vec<(String, Cell)> = ws.cfg.arms.iter().map(|a| (a.id.clone(), Cell::default())).collect();
-
+    let mut totals: Vec<(Arm, Cell)> = ws.cfg.arms.iter().map(|a| (a.clone(), Cell::default())).collect();
     for task in &ws.cfg.tasks {
         out.push_str(&format!("## {}\n\n", task.id));
-        out.push_str("| Arm | n | index | found | applied | read, not applied | avg turns | avg cost |\n");
-        out.push_str("|---|---|---|---|---|---|---|---|\n");
-        for (i, arm) in ws.cfg.arms.iter().enumerate() {
+        header(&mut out);
+        for (arm, total) in totals.iter_mut() {
             let c = collect(ws, &arm.id, &task.id)?;
-            row(&mut out, &arm.id, &c);
-            let t = &mut totals[i].1;
-            t.runs += c.runs;
-            t.excluded += c.excluded;
-            t.index += c.index;
-            t.found += c.found;
-            t.applied += c.applied;
-            t.found_not_applied += c.found_not_applied;
-            t.turns += c.turns;
-            t.cost += c.cost;
+            row(&mut out, arm, &c);
+            total.add(&c);
         }
         out.push('\n');
     }
-
     if ws.cfg.tasks.len() > 1 {
         out.push_str("## All tasks\n\n");
-        out.push_str("| Arm | n | index | found | applied | read, not applied | avg turns | avg cost |\n");
-        out.push_str("|---|---|---|---|---|---|---|---|\n");
-        for (id, c) in &totals {
-            row(&mut out, id, c);
+        header(&mut out);
+        for (arm, c) in &totals {
+            row(&mut out, arm, c);
         }
         out.push('\n');
     }
     Ok(out)
+}
+
+fn header(out: &mut String) {
+    out.push_str("| Arm | n | index | found | applied | read, not applied | avg turns | avg cost |\n");
+    out.push_str("|---|---|---|---|---|---|---|---|\n");
 }
 
 fn collect(ws: &Workspace, arm: &str, task: &str) -> Result<Cell> {
@@ -163,18 +164,19 @@ fn collect(ws: &Workspace, arm: &str, task: &str) -> Result<Cell> {
     Ok(c)
 }
 
-fn row(out: &mut String, arm: &str, c: &Cell) {
+pub fn row(out: &mut String, arm: &Arm, c: &Cell) {
     let n = c.runs;
     let frac = |k: u32| if n == 0 { "–".to_string() } else { format!("{k}/{n}") };
     let excl = if c.excluded > 0 { format!(" (+{} excluded)", c.excluded) } else { String::new() };
+    let index = if arm.has_index { frac(c.index) } else { "–".to_string() };
     let (turns, cost) = if n == 0 {
         ("–".to_string(), "–".to_string())
     } else {
         (format!("{:.1}", c.turns as f64 / n as f64), format!("${:.2}", c.cost / n as f64))
     };
     out.push_str(&format!(
-        "| {arm} | {n}{excl} | {} | {} | {} | {} | {turns} | {cost} |\n",
-        frac(c.index),
+        "| {} | {n}{excl} | {index} | {} | {} | {} | {turns} | {cost} |\n",
+        arm.id,
         frac(c.found),
         frac(c.applied),
         frac(c.found_not_applied)

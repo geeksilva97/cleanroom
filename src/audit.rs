@@ -1,5 +1,6 @@
-//! Leakage audit: assert that no answer-key term and no memory/hook context
-//! reached a run. This is the checked invariant that makes the room "clean".
+//! Leakage audit over a run's transcript: answer-key terms in the context the
+//! agent received, and hooks that fired. Memory writes, errored results and
+//! harness failures are checked in run.rs; all of them make a run not clean.
 
 use crate::config::Audit;
 use crate::streamjson::RunOutput;
@@ -17,34 +18,41 @@ impl AuditReport {
 }
 
 pub fn run(out: &RunOutput, cfg: &Audit) -> AuditReport {
-    // Strip benign substrings (e.g. a skill's registry name) before counting.
-    let mut ctx = out.context.clone();
+    // Both lists are matched case-insensitively.
+    let mut ctx = out.context.to_lowercase();
     for a in &cfg.allow_terms {
-        ctx = ctx.replace(a, " ");
+        ctx = ctx.replace(&a.to_lowercase(), " ");
     }
-    let lower = ctx.to_lowercase();
-    let mut leaks = Vec::new();
-    for term in &cfg.leak_terms {
-        let n = count_occurrences(&lower, &term.to_lowercase());
-        if n > 0 {
-            leaks.push((term.clone(), n));
-        }
-    }
+    let leaks = cfg
+        .leak_terms
+        .iter()
+        .filter_map(|term| {
+            let n = ctx.matches(&term.to_lowercase()).count();
+            (n > 0 && !term.is_empty()).then(|| (term.clone(), n))
+        })
+        .collect();
     AuditReport {
         leaks,
         hook_fired: out.hook_fired,
     }
 }
 
-fn count_occurrences(haystack: &str, needle: &str) -> usize {
-    if needle.is_empty() {
-        return 0;
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn leak_and_allow_terms_are_case_insensitive() {
+        let out = RunOutput {
+            context: "skill \"Threat-Model\" listed; CROSS-TENANT bug".into(),
+            ..Default::default()
+        };
+        let cfg = Audit {
+            leak_terms: vec!["threat-model".into(), "cross-tenant".into()],
+            allow_terms: vec!["\"threat-model\"".into()],
+        };
+        let r = run(&out, &cfg);
+        assert_eq!(r.leaks, vec![("cross-tenant".to_string(), 1)]);
+        assert!(!r.clean());
     }
-    let mut count = 0;
-    let mut start = 0;
-    while let Some(pos) = haystack[start..].find(needle) {
-        count += 1;
-        start += pos + needle.len();
-    }
-    count
 }

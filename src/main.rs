@@ -17,7 +17,7 @@ use std::path::PathBuf;
 use workspace::Workspace;
 
 #[derive(Parser)]
-#[command(name = "cleanroom", version, about = "Clean-room experiments for AI code scans")]
+#[command(name = "cleanroom", version, about = "Contamination-checked A/B experiments on what a coding agent reads and does")]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -42,7 +42,7 @@ enum Cmd {
         config: PathBuf,
         arm: String,
     },
-    /// Run arms × reps under the jail with a clean, memory-free Claude.
+    /// Run arms × tasks × reps, each in a fresh clone under the jail.
     Run {
         #[arg(short, long, default_value = "experiment.toml")]
         config: PathBuf,
@@ -64,12 +64,12 @@ enum Cmd {
         #[arg(short, long, default_value = "experiment.toml")]
         config: PathBuf,
     },
-    /// Score findings against ground truth (keyword pre-pass + LLM judge).
+    /// Score scan findings against the ground truth with a jailed LLM judge.
     Score {
         #[arg(short, long, default_value = "experiment.toml")]
         config: PathBuf,
     },
-    /// Print the coverage matrix (threats × arms).
+    /// Print the results: coverage matrix (scans) or found/applied rates (tasks).
     Report {
         #[arg(short, long, default_value = "experiment.toml")]
         config: PathBuf,
@@ -146,14 +146,20 @@ fn cmd_audit(config: &std::path::Path) -> Result<()> {
                 any = true;
                 let out = streamjson::parse(&jsonl, &ws.cfg.findings.markers)?;
                 let r = audit::run(&out, &ws.cfg.audit);
-                let flag = if r.clean() { "✓ clean" } else { "⚠ CONTAMINATED" };
+                let flag = if !r.clean() {
+                    "⚠ CONTAMINATED".to_string()
+                } else if !out.completed {
+                    format!("⚠ incomplete ({})", out.result_subtype.clone().unwrap_or_else(|| "no result yet".into()))
+                } else {
+                    "✓ clean".to_string()
+                };
                 let label = if task.is_implicit() {
                     arm.id.clone()
                 } else {
                     format!("{}/{}", arm.id, task.id)
                 };
                 println!(
-                    "{:<28} rep {}  mem_leak={} key_leaks={:?}  {}",
+                    "{:<28} rep {}  hook_fired={} key_leaks={:?}  {}",
                     label, rep, r.hook_fired, r.leaks, flag
                 );
             }

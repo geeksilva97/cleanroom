@@ -1,10 +1,14 @@
 //! Experiment configuration: one `experiment.toml` fully describes an experiment.
+//! Unknown keys and unknown enum values are errors, and `validate` rejects
+//! combinations that would silently produce meaningless runs.
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use serde::Deserialize;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Config {
     pub experiment: Experiment,
     pub target: Target,
@@ -20,9 +24,9 @@ pub struct Config {
     pub scoring: Option<Scoring>,
     #[serde(rename = "arm")]
     pub arms: Vec<Arm>,
-    /// Implementation tasks. When present, every arm runs every task, each
-    /// run in a fresh clone, and runs are scored by what the agent read
-    /// (`found_paths`) and by a deterministic `check` on the resulting tree.
+    /// Implementation tasks. When present, every arm runs every task, each run
+    /// in a fresh clone, scored by what reached the agent (`found_text`) and by
+    /// a deterministic `check` on the resulting tree.
     #[serde(default, rename = "task")]
     pub tasks: Vec<Task>,
     #[serde(default)]
@@ -30,6 +34,7 @@ pub struct Config {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Experiment {
     pub name: String,
     #[serde(default = "d_model")]
@@ -41,39 +46,80 @@ pub struct Experiment {
     /// Per-run spend cap passed to `claude --max-budget-usd`.
     #[serde(default)]
     pub max_budget_usd: Option<f64>,
+    #[serde(default = "d_check_timeout")]
+    pub check_timeout_secs: u64,
+    /// The isolated Claude config dir (holds the login). Default: inside the
+    /// work dir. Point several experiments at one path to share one login;
+    /// a lock file keeps two runs from using it at once.
+    #[serde(default)]
+    pub claude_config: Option<String>,
+    /// Where clones, runs and scores go. Default: `$TMPDIR/cleanroom/<name>`.
+    #[serde(default)]
+    pub work_dir: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum Method {
+    /// `git archive HEAD`: tracked files only, no history.
+    #[default]
+    GitArchive,
+    /// A plain copy of the directory, minus `.git`, `.claude`, `CLAUDE.local.md`
+    /// and `.env*` anywhere in the tree.
+    Copy,
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Target {
-    /// Source repository to clone from (clean, source-only).
+    /// Source repository or directory to clone from.
     pub source: PathBuf,
-    /// "git-archive" (tracked files only, no history) or "copy".
-    #[serde(default = "d_method")]
-    pub method: String,
+    #[serde(default)]
+    pub method: Method,
 }
 
 #[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Isolation {
-    /// Extra absolute paths the sandbox denies reading. The always-on denies
-    /// (the real ~/.claude, memory, the source tree) are added automatically.
+    /// Extra paths the agent may neither read nor write. `$HOME`, `/tmp`, the
+    /// per-user temp folders and the work dir are always denied.
     #[serde(default)]
     pub deny: Vec<String>,
+    /// Paths the agent may read even though they sit in a denied area, e.g. a
+    /// toolchain under `$HOME`. The claude binary is allowed automatically.
+    #[serde(default)]
+    pub allow_read: Vec<String>,
+    /// Directories prepended to the agent's PATH (and made readable). Point
+    /// these at real binaries, not version-manager shims.
+    #[serde(default)]
+    pub path: Vec<String>,
+    /// Commands (run with your shell, outside the jail) that print the real
+    /// path of a binary the agent needs, e.g. `node -p process.execPath`.
+    /// The binary's directory goes on PATH and its install prefix (the parent
+    /// of that directory) becomes readable. Sees through version-manager shims.
+    #[serde(default)]
+    pub resolve: Vec<String>,
+    /// Names of environment variables passed through to the agent. Everything
+    /// else is cleared. `ANTHROPIC_API_KEY` passes through when set.
+    #[serde(default)]
+    pub env: Vec<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Audit {
-    /// Answer-key terms that must NOT appear in any run's injected context.
+    /// Answer-key terms that must NOT appear in any run's context.
     #[serde(default)]
     pub leak_terms: Vec<String>,
-    /// Substrings to ignore even if a leak term matches inside them
-    /// (e.g. a skill's registry name rather than its content).
+    /// Substrings to blank out before matching (e.g. a skill's registry name).
     #[serde(default)]
     pub allow_terms: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Findings {
-    /// Line-start markers that denote one finding in a run's output.
+    /// Line-start markers that denote one finding in a scan run's output.
     #[serde(default = "d_markers")]
     pub markers: Vec<String>,
 }
@@ -84,6 +130,7 @@ impl Default for Findings {
 }
 
 #[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Prompt {
     #[serde(default)]
     pub file: Option<PathBuf>,
@@ -92,24 +139,36 @@ pub struct Prompt {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Scoring {
     pub ground_truth: PathBuf,
     #[serde(default = "d_model")]
     pub judge_model: String,
 }
 
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum ContextMode {
+    #[default]
+    None,
+    /// The context file is prepended to the prompt (guaranteed in-loop).
+    Prepend,
+    /// The context file is dropped into the clone (tests whether it is read).
+    OnDisk,
+}
+
 #[derive(Debug, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
 pub struct Arm {
     pub id: String,
-    /// "none" | "prepend" | "on-disk"
-    #[serde(default = "d_ctx")]
-    pub context: String,
+    #[serde(default)]
+    pub context: ContextMode,
     #[serde(default)]
     pub context_file: Option<PathBuf>,
-    /// Where an "on-disk" context file lands inside the clone (relative path).
+    /// Where an `on-disk` context file lands inside the clone (relative path).
     #[serde(default)]
     pub context_dest: Option<String>,
-    /// Replace the whole prompt (e.g. "/security-review").
+    /// Replace the whole prompt (e.g. "/security-review"). Scan experiments only.
     #[serde(default)]
     pub prompt_override: Option<String>,
     /// Wrap the clone in a synthetic git repo (app as a branch vs an empty
@@ -120,21 +179,28 @@ pub struct Arm {
     #[serde(default)]
     pub deny_extra: Vec<String>,
     /// A directory whose contents are copied over the clone root (e.g. a
-    /// CLAUDE.md plus docs/INDEX.md). Applied after `on-disk` context.
+    /// CLAUDE.md plus docs). Applied after `on-disk` context.
     #[serde(default)]
     pub overlay: Option<PathBuf>,
-    /// Tool policy: "deny" (block the listed tools) or "allow" (only the listed).
+    /// The built-in tools that exist for the agent (`claude --tools`), and
+    /// are pre-approved. Anything not listed does not exist in the session.
     #[serde(default = "d_tools")]
-    pub tools: String,
-    #[serde(default = "d_deny_tools")]
-    pub deny_tools: Vec<String>,
-    #[serde(default = "d_allow_tools")]
-    pub allow_tools: Vec<String>,
+    pub tools: Vec<String>,
+    /// Keep skills and slash commands available (needed for prompt_override
+    /// like "/security-review"). Off by default: skills synced to the account
+    /// running the experiment would otherwise vary between machines.
+    #[serde(default)]
+    pub slash_commands: bool,
+    /// Whether this arm has an index file at all. Arms without one show "–"
+    /// instead of 0 in the index column.
+    #[serde(default = "d_true")]
+    pub has_index: bool,
 }
 
 // ---- tasks ----
 
 #[derive(Debug, Deserialize, Clone, Default)]
+#[serde(deny_unknown_fields)]
 pub struct Task {
     /// Empty id = the implicit single task of a scan experiment (uses [prompt]).
     pub id: String,
@@ -142,11 +208,18 @@ pub struct Task {
     pub prompt: Option<String>,
     #[serde(default)]
     pub prompt_file: Option<PathBuf>,
-    /// Clone-relative paths whose being read counts as "found" (any one).
+    /// Single-line strings from the doc that holds the rule. "found" means one
+    /// of them came back in a tool result: the rule's text reached the agent,
+    /// whether through Read, cat, sed, grep or a glob.
+    #[serde(default)]
+    pub found_text: Vec<String>,
+    /// Fallback when no `found_text` is given: clone-relative paths whose
+    /// opening counts as "found".
     #[serde(default)]
     pub found_paths: Vec<String>,
-    /// Shell command run in the clone after the agent finishes; exit 0 means
-    /// the rule was applied. Gets CLEANROOM_CLONE and CLEANROOM_EXPERIMENT.
+    /// Shell command run (jailed, no network) in the clone after the agent
+    /// finishes. The rule counts as applied only if it exits 0 AND prints the
+    /// nonce cleanroom writes to its stdin. See README.
     #[serde(default)]
     pub check: Option<String>,
 }
@@ -158,8 +231,13 @@ impl Task {
 }
 
 #[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Tracking {
-    /// Clone-relative paths that count as "read the index".
+    /// Single-line strings that only appear in the index file; seeing one in a
+    /// tool result counts as "read the index".
+    #[serde(default)]
+    pub index_text: Vec<String>,
+    /// Fallback: clone-relative paths whose opening counts as "read the index".
     #[serde(default)]
     pub index_paths: Vec<String>,
 }
@@ -167,19 +245,20 @@ pub struct Tracking {
 // ---- ground truth (separate file) ----
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct GroundTruth {
     #[serde(rename = "threat")]
     pub threats: Vec<Threat>,
 }
 
 #[derive(Debug, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
 pub struct Threat {
     pub id: String,
     pub title: String,
     #[serde(default)]
     pub keywords: Vec<String>,
     #[serde(default)]
-    #[allow(dead_code)]
     pub severity: Option<String>,
 }
 
@@ -194,29 +273,28 @@ fn d_reps() -> u32 {
 fn d_timeout() -> u64 {
     900
 }
-fn d_method() -> String {
-    "copy".into()
+fn d_check_timeout() -> u64 {
+    120
 }
-fn d_ctx() -> String {
-    "none".into()
-}
-fn d_tools() -> String {
-    "deny".into()
+fn d_true() -> bool {
+    true
 }
 fn d_markers() -> Vec<String> {
     vec!["### ".into(), "# Vuln".into()]
 }
-fn d_deny_tools() -> Vec<String> {
-    ["Bash", "Task", "Agent", "WebFetch", "WebSearch", "Edit", "Write", "NotebookEdit"]
-        .iter()
-        .map(|s| s.to_string())
-        .collect()
+fn d_tools() -> Vec<String> {
+    ["Read", "Grep", "Glob"].iter().map(|s| s.to_string()).collect()
 }
-fn d_allow_tools() -> Vec<String> {
-    ["Read", "Grep", "Glob", "Bash", "Task", "TodoWrite", "Write", "Edit", "BashOutput"]
-        .iter()
-        .map(|s| s.to_string())
-        .collect()
+
+/// Ids become file and directory names: keep them boring.
+pub fn valid_id(id: &str) -> bool {
+    !id.is_empty()
+        && !id.contains("__")
+        && !id.starts_with('.')
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
+        && !id.contains("..")
 }
 
 impl Config {
@@ -225,11 +303,72 @@ impl Config {
             .with_context(|| format!("reading config {}", path.display()))?;
         let cfg: Config = toml::from_str(&text)
             .with_context(|| format!("parsing config {}", path.display()))?;
+        cfg.validate()
+            .with_context(|| format!("invalid config {}", path.display()))?;
         Ok(cfg)
     }
 
-    /// The tasks to run: the configured ones, or one implicit task that
-    /// uses the experiment-wide [prompt] (the scan-experiment shape).
+    pub fn validate(&self) -> Result<()> {
+        if !valid_id(&self.experiment.name) {
+            bail!("experiment.name '{}' must match [A-Za-z0-9._-]+ (no '__', no '..')", self.experiment.name);
+        }
+        if self.experiment.reps == 0 {
+            bail!("experiment.reps must be at least 1");
+        }
+        if self.arms.is_empty() {
+            bail!("no [[arm]] defined");
+        }
+        let mut seen = HashSet::new();
+        for a in &self.arms {
+            if !valid_id(&a.id) {
+                bail!("arm id '{}' must match [A-Za-z0-9._-]+ (no '__', no '..')", a.id);
+            }
+            if !seen.insert(a.id.clone()) {
+                bail!("duplicate arm id '{}'", a.id);
+            }
+            if a.context != ContextMode::None && a.context_file.is_none() {
+                bail!("arm '{}': context = {:?} needs context_file", a.id, a.context);
+            }
+            if let Some(dest) = &a.context_dest {
+                let p = Path::new(dest);
+                if p.is_absolute() || p.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+                    bail!("arm '{}': context_dest must be a relative path inside the clone", a.id);
+                }
+            }
+            if !self.tasks.is_empty() {
+                if a.prompt_override.is_some() {
+                    bail!("arm '{}': prompt_override would replace every task prompt", a.id);
+                }
+                if !a.tools.iter().any(|t| t == "Edit" || t == "Write") {
+                    bail!("arm '{}': task experiments need Edit or Write in `tools`", a.id);
+                }
+            }
+        }
+        let mut seen = HashSet::new();
+        for t in &self.tasks {
+            if !valid_id(&t.id) {
+                bail!("task id '{}' must match [A-Za-z0-9._-]+ (no '__', no '..')", t.id);
+            }
+            if !seen.insert(t.id.clone()) {
+                bail!("duplicate task id '{}'", t.id);
+            }
+            if t.prompt.is_none() && t.prompt_file.is_none() && self.prompt.file.is_none() && self.prompt.inline.is_none() {
+                bail!("task '{}' has no prompt", t.id);
+            }
+            if t.found_text.iter().chain(&self.tracking.index_text).any(|s| s.contains('\n')) {
+                bail!("found_text / index_text entries must be single lines");
+            }
+        }
+        if self.tasks.is_empty() && self.prompt.file.is_none() && self.prompt.inline.is_none()
+            && self.arms.iter().any(|a| a.prompt_override.is_none())
+        {
+            bail!("scan experiment needs [prompt] file or inline");
+        }
+        Ok(())
+    }
+
+    /// The tasks to run: the configured ones, or one implicit task that uses
+    /// the experiment-wide [prompt] (the scan-experiment shape).
     pub fn tasks_or_implicit(&self) -> Vec<Task> {
         if self.tasks.is_empty() {
             vec![Task::default()]
@@ -250,5 +389,53 @@ impl GroundTruth {
         let gt: GroundTruth = toml::from_str(&text)
             .with_context(|| format!("parsing ground truth {}", path.display()))?;
         Ok(gt)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MIN: &str = r#"
+[experiment]
+name = "t"
+[target]
+source = "."
+[prompt]
+inline = "scan"
+[[arm]]
+id = "cold"
+"#;
+
+    #[test]
+    fn ids() {
+        assert!(valid_id("i3-triggers"));
+        assert!(valid_id("t1.v2"));
+        assert!(!valid_id(""));
+        assert!(!valid_id("a__b"));
+        assert!(!valid_id("../x"));
+        assert!(!valid_id("a/b"));
+        assert!(!valid_id(".hidden"));
+    }
+
+    #[test]
+    fn minimal_scan_config_parses() {
+        let c: Config = toml::from_str(MIN).unwrap();
+        c.validate().unwrap();
+        assert_eq!(c.target.method, Method::GitArchive);
+        assert_eq!(c.arms[0].tools, vec!["Read", "Grep", "Glob"]);
+    }
+
+    #[test]
+    fn unknown_keys_and_values_are_errors() {
+        assert!(toml::from_str::<Config>(&MIN.replace("[[arm]]", "[[tasks]]\nid=\"x\"\n[[arm]]")).is_err());
+        assert!(toml::from_str::<Config>(&format!("{MIN}context = \"on_disk\"\n")).is_err());
+    }
+
+    #[test]
+    fn task_arms_need_edit_tools() {
+        let src = format!("{MIN}\n[[task]]\nid = \"t1\"\nprompt = \"do it\"\n");
+        let c: Config = toml::from_str(&src).unwrap();
+        assert!(c.validate().is_err());
     }
 }
