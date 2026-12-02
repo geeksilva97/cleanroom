@@ -1,0 +1,5 @@
+{
+  "rules": [
+    { "path": "/checkout", "perIp": { "requests": 30, "windowSeconds": 60 } }
+  ]
+}

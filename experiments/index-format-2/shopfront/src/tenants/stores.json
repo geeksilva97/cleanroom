@@ -1,0 +1,36 @@
+[
+  {
+    "slug": "trailhead",
+    "name": "Trailhead Outfitters",
+    "domain": "trailhead.example",
+    "country": "US",
+    "currency": "USD",
+    "locale": "en-US",
+    "theme": {}
+  },
+  {
+    "slug": "lumen",
+    "name": "Lumen Home",
+    "domain": "lumen-home.example",
+    "country": "DE",
+    "currency": "EUR",
+    "vatRate": 0.19,
+    "locale": "de-DE",
+    "theme": {
+      "color-primary": "#3b0764",
+      "color-checkout": "#7c3aed",
+      "radius-button": "999px"
+    }
+  },
+  {
+    "slug": "pampa",
+    "name": "Pampa Café",
+    "domain": "pampa-cafe.example",
+    "country": "BR",
+    "currency": "BRL",
+    "locale": "pt-BR",
+    "theme": {
+      "color-accent": "#b45309"
+    }
+  }
+]

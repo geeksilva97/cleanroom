@@ -1,0 +1,778 @@
+# Decisions 0041–0150, added only in the x150 arms. Realistic noise, with
+# near-misses around the four task rules (theme, catalog, money, vendors) so
+# a titles-only index has several plausible candidates to choose from. None
+# of these holds or contradicts a task rule.
+
+[[decision]]
+title = "Dark mode"
+summary = "Dark mode is a per-store theme variant built from the same tokens."
+trigger = "Read before adding dark mode or a color-scheme toggle."
+body = """Dark mode is a second token set per store, chosen with
+`prefers-color-scheme`. It reuses the token names, so components need no
+changes. Stores opt in from the admin."""
+
+[[decision]]
+title = "Typography scale"
+summary = "Font sizes come from a fixed six-step scale."
+trigger = "Read before changing font sizes or line heights."
+body = """Text uses six sizes (`--text-xs` to `--text-2xl`) on a 1.25 ratio. A new size
+needs a design review: one-off sizes made pages drift apart."""
+
+[[decision]]
+title = "Icon set"
+summary = "One inline SVG icon set; no icon fonts."
+trigger = "Read before adding an icon."
+body = """Icons are inline SVGs from the shared set in `src/icons/`. Icon fonts are not
+used: they fail silently when the font is blocked."""
+
+[[decision]]
+title = "Theme editor in the admin"
+summary = "Stores edit their theme in the admin; the storefront only reads the export."
+trigger = "Read before changing how stores customize their look."
+body = """The admin's Branding screen is the only place a store edits its theme. The
+storefront reads the exported overrides and never writes them back."""
+
+[[decision]]
+title = "Brand assets"
+summary = "Logos and favicons are uploaded per store and served from the CDN."
+trigger = "Read before showing a store logo or favicon."
+body = """Each store uploads its logo and favicon in the admin. Pages use the CDN URL
+from the store settings, with a platform placeholder when none is set."""
+
+[[decision]]
+title = "Button variants"
+summary = "Three button variants: primary, secondary, checkout."
+trigger = "Read before adding a new kind of button."
+body = """Buttons are `.btn` plus one of `.btn-primary`, `.btn-secondary` or
+`.btn-checkout`. A fourth variant needs a design review."""
+
+[[decision]]
+title = "Color contrast"
+summary = "Theme overrides are contrast-checked in the admin, not in the storefront."
+trigger = "Read before adding contrast checks or color validation."
+body = """The admin warns when a store picks colors below WCAG AA contrast. The
+storefront trusts the exported theme and does not adjust colors."""
+
+[[decision]]
+title = "Theme presets"
+summary = "New stores start from one of four presets."
+trigger = "Read before changing what a new store looks like."
+body = """Store onboarding offers four presets (Classic, Bold, Minimal, Warm). A preset
+is a set of token overrides copied into the store's theme at creation."""
+
+[[decision]]
+title = "Seasonal campaigns"
+summary = "Campaign banners are content entries, scheduled in the admin."
+trigger = "Read before adding a promotional banner or campaign styling."
+body = """Seasonal banners are content entries with a start and end date. Their
+styling uses theme tokens like any component; a campaign never ships CSS."""
+
+[[decision]]
+title = "Design token naming"
+summary = "Tokens are named category-role, like color-checkout or radius-button."
+trigger = "Read before naming a new design token."
+body = """Token names are `category-role` in kebab case: `color-accent`,
+`radius-button`, `font-body`. No component names inside color tokens other
+than the established ones."""
+
+[[decision]]
+title = "CSS organization"
+summary = "One stylesheet per concern; no CSS-in-JS."
+trigger = "Read before adding a stylesheet or inline styles."
+body = """Styles live in `src/styles/`, one file per concern. Components emit class
+names only. CSS-in-JS is not used: it fights server rendering."""
+
+[[decision]]
+title = "Responsive breakpoints"
+summary = "Two breakpoints, 640px and 1024px, mobile first."
+trigger = "Read before adding media queries or layout changes for screen sizes."
+body = """Layouts are mobile first with breakpoints at 640px and 1024px. Container
+queries are fine for components that appear in several layouts."""
+
+[[decision]]
+title = "Product specifications table"
+summary = "Spec tables render the store-defined attributes from the API."
+trigger = "Read before adding a specifications section to the product page."
+body = """Stores can define extra attributes (material, care instructions) in the
+admin. The API returns them as `attributes`; the product page renders them as
+a definition list in the order the store set."""
+
+[[decision]]
+title = "Carrier package data"
+summary = "Carriers receive weights and dimensions from the order service, in metric."
+trigger = "Read before sending package weight or size to a shipping carrier."
+body = """When an order ships, the order service sends package weight and dimensions
+to the carrier gateway in grams and centimeters. The storefront is not
+involved."""
+
+[[decision]]
+title = "Product dimensions"
+summary = "Dimensions are not shown on product pages until carrier data is cleaned up."
+trigger = "Read before showing product size or dimensions."
+body = """The `dimensionsCm` field is unreliable for older products. Product pages do
+not show it until the catalog cleanup finishes."""
+
+[[decision]]
+title = "Product reviews"
+summary = "Reviews come from the reviews service and are rendered server-side."
+trigger = "Read before adding ratings or reviews."
+body = """Ratings and reviews are fetched from the reviews service per product.
+Pages show the average and the three most recent reviews."""
+
+[[decision]]
+title = "Stock display"
+summary = "Show 'only N left' below 5 units; never show exact stock above that."
+trigger = "Read before showing stock or availability."
+body = """Below 5 units the product page shows "only N left". Above that it shows
+"in stock". Exact numbers invite scraping by competitors."""
+
+[[decision]]
+title = "Catalog import"
+summary = "Stores import catalogs as CSV through the admin; the API validates rows."
+trigger = "Read before building catalog import or bulk product edits."
+body = """Bulk imports are CSV uploads in the admin, validated row by row by the API.
+The storefront never writes catalog data."""
+
+[[decision]]
+title = "Size charts"
+summary = "Size charts are content entries linked to a product type."
+trigger = "Read before adding size guides."
+body = """Size charts are content entries that a store links to a product type. The
+product page shows a link when one exists."""
+
+[[decision]]
+title = "Product badges"
+summary = "Badges (new, sale, bestseller) are computed by the API."
+trigger = "Read before adding 'new' or 'sale' labels."
+body = """The API returns `badges` per product. Pages render them; they never decide
+on their own that a product is new or on sale."""
+
+[[decision]]
+title = "Related products"
+summary = "Related products come from the recommendations service."
+trigger = "Read before adding related or recommended products."
+body = """The recommendations service returns up to eight related product ids. Pages
+render them as product cards; no in-page heuristics."""
+
+[[decision]]
+title = "Recently viewed"
+summary = "Recently viewed products are kept in a first-party cookie, max 10."
+trigger = "Read before tracking what a customer looked at."
+body = """A first-party cookie holds up to ten product ids. It is cleared with the
+session and covered by the privacy decision."""
+
+[[decision]]
+title = "Product URLs"
+summary = "Product URLs are /p/<slug>; slugs never change once published."
+trigger = "Read before changing product routes or slugs."
+body = """Product pages live at `/p/<slug>`. A published slug never changes; a rename
+adds a redirect from the old slug."""
+
+[[decision]]
+title = "Listing pagination"
+summary = "Listings paginate with cursors, 24 products per page."
+trigger = "Read before adding pagination or infinite scroll."
+body = """Listings ask the search service for 24 products and a cursor. Infinite
+scroll is progressive enhancement over plain next/previous links."""
+
+[[decision]]
+title = "Collections"
+summary = "Collections are saved searches defined in the admin."
+trigger = "Read before adding a category or collection page."
+body = """A collection is a saved query in the admin. Its page asks the search
+service for the query results like any listing."""
+
+[[decision]]
+title = "Digital products"
+summary = "Downloads are delivered by signed links that expire after 24 hours."
+trigger = "Read before selling downloadable products."
+body = """Digital products have no shipping step. After payment the customer gets a
+signed download link valid for 24 hours and five downloads."""
+
+[[decision]]
+title = "Product data freshness"
+summary = "Product pages may be up to 60 seconds stale; stock is fetched live at checkout."
+trigger = "Read before adding real-time product updates."
+body = """Edge caching (0011) means product data can lag by a minute. Checkout
+re-reads stock and price, so staleness never reaches the order."""
+
+[[decision]]
+title = "Multi-currency display"
+summary = "Stores sell in one currency; no conversion on the storefront."
+trigger = "Read before converting prices to another currency."
+body = """Each store has exactly one currency. The storefront does not convert prices
+or show approximate amounts in the visitor's currency."""
+
+[[decision]]
+title = "Refunds"
+summary = "Refunds are issued from the admin through the payment provider."
+trigger = "Read before adding refund or return flows."
+body = """Refunds are started in the admin and executed by the payment provider. The
+storefront shows refund status on the order page and nothing more."""
+
+[[decision]]
+title = "Gift cards"
+summary = "Gift cards are a payment method handled by the provider."
+trigger = "Read before adding gift cards or vouchers."
+body = """Gift cards are sold and redeemed through the payment provider's gift card
+product. The storefront treats them as a payment method at checkout."""
+
+[[decision]]
+title = "Store credit"
+summary = "Store credit balances live in the customer service, not the cart."
+trigger = "Read before showing or applying store credit."
+body = """A customer's credit balance is held by the customer service and applied
+during checkout. Cart pages may show the balance; they do not apply it."""
+
+[[decision]]
+title = "Compare-at prices"
+summary = "A struck-through compare-at price is shown only when the API returns one."
+trigger = "Read before showing an old price next to a sale price."
+body = """The API returns `compareAtCents` when a store sets it. Pages show it struck
+through next to the price; they never invent one."""
+
+[[decision]]
+title = "Price ranges for variants"
+summary = "Products with variant prices show 'from' the lowest price."
+trigger = "Read before showing prices for products with variants."
+body = """When variants have different prices, listings show "from" and the lowest
+variant price. The product page shows the selected variant's price."""
+
+[[decision]]
+title = "Invoices"
+summary = "Invoices are generated by the billing service after payment."
+trigger = "Read before generating invoices or receipts."
+body = """Invoices and receipts are PDFs from the billing service, created after a
+successful payment and linked from the order page."""
+
+[[decision]]
+title = "Cart persistence"
+summary = "Carts live in the API keyed by a cookie; nothing in local storage."
+trigger = "Read before storing cart state."
+body = """The cart id is a first-party cookie; the cart itself lives in the API.
+Local storage is not used: it does not follow customers across devices."""
+
+[[decision]]
+title = "Cart expiration"
+summary = "Abandoned carts expire after 30 days."
+trigger = "Read before changing how long carts last."
+body = """Carts untouched for 30 days are deleted by a nightly job, in line with the
+privacy decision."""
+
+[[decision]]
+title = "Mini cart"
+summary = "The header mini cart shows item count only."
+trigger = "Read before changing the header cart icon or flyout."
+body = """The header shows a cart icon with the item count. There is no flyout: it
+duplicated the cart page and doubled the API calls per page."""
+
+[[decision]]
+title = "Order history"
+summary = "Customers see their last 50 orders, fetched from the order service."
+trigger = "Read before building order history pages."
+body = """The account area lists the customer's last 50 orders from the order
+service, newest first, with a link to each order page."""
+
+[[decision]]
+title = "Subscriptions"
+summary = "Recurring orders are managed by the provider's subscription product."
+trigger = "Read before adding subscriptions or recurring orders."
+body = """Subscriptions use the payment provider's subscription billing. The
+storefront offers the plan and links to the provider's management page."""
+
+[[decision]]
+title = "Payouts"
+summary = "Store payouts are the payment provider's concern."
+trigger = "Read before showing store revenue or payouts."
+body = """Payouts to stores are handled and reported by the payment provider. Nothing
+in the storefront computes revenue."""
+
+[[decision]]
+title = "Minimum order amounts"
+summary = "A store may set a minimum order amount, enforced by the API at checkout."
+trigger = "Read before blocking checkout below an amount."
+body = """Stores can set a minimum order amount in the admin. The API rejects checkout
+below it, and the cart page shows the message the API returns."""
+
+[[decision]]
+title = "Free shipping threshold"
+summary = "The free shipping progress bar uses the threshold from the store settings."
+trigger = "Read before adding free shipping messages."
+body = """When a store sets a free shipping threshold, the cart page shows how much is
+left to reach it, using the amount the API reports."""
+
+[[decision]]
+title = "Rounding"
+summary = "Discount and fee rounding happens in the pricing service."
+trigger = "Read before rounding amounts in discount or fee calculations."
+body = """The pricing service owns rounding rules for discounts and fees. The
+storefront receives whole cents and never splits or rounds them."""
+
+[[decision]]
+title = "Checkout steps"
+summary = "Checkout has three steps: address, shipping, payment."
+trigger = "Read before adding or reordering checkout steps."
+body = """Checkout is address, shipping, then payment, each its own page. Steps are
+not merged: conversion dropped when we tried a single page."""
+
+[[decision]]
+title = "Guest checkout"
+summary = "Customers can check out without an account."
+trigger = "Read before requiring login at checkout."
+body = """Guest checkout is always available. After the order, the customer is
+offered an account with the details already filled in."""
+
+[[decision]]
+title = "Address validation"
+summary = "Addresses are validated by the address service as the customer types."
+trigger = "Read before validating or autocompleting addresses."
+body = """The address service suggests and validates addresses per country. Pages
+never hardcode postal code formats."""
+
+[[decision]]
+title = "Order confirmation page"
+summary = "The confirmation page reads the order from the order service, never from the cart."
+trigger = "Read before changing the order confirmation page."
+body = """After payment the cart is gone. The confirmation page loads the order by id
+from the order service and shows what was charged."""
+
+[[decision]]
+title = "Fraud checks"
+summary = "Fraud screening is done by the payment provider."
+trigger = "Read before adding fraud rules."
+body = """The payment provider screens orders. The storefront passes the device
+fingerprint and nothing else."""
+
+[[decision]]
+title = "Vendor credentials"
+summary = "Vendor API tokens live in the secret store, one env var per vendor."
+trigger = "Read before adding a vendor API key or token."
+body = """Each vendor token is a secret injected as an environment variable named
+`<VENDOR>_TOKEN` or `<VENDOR>_KEY`. Tokens are rotated yearly."""
+
+[[decision]]
+title = "ERP export"
+summary = "Orders are exported to ERPs as a nightly file, not as live calls."
+trigger = "Read before sending orders to an accounting or ERP system."
+body = """ERPs get a nightly order file over SFTP, generated by the export job. Live
+per-order calls to an ERP are not allowed: they failed during peak sales."""
+
+[[decision]]
+title = "Marketplace feeds"
+summary = "Product feeds for marketplaces are generated nightly per store."
+trigger = "Read before listing products on a marketplace or shopping engine."
+body = """Feeds for shopping engines and marketplaces are files generated nightly from
+the catalog. Feed formats are templates in the feed service."""
+
+[[decision]]
+title = "Integration event names"
+summary = "Integration events are named object.verb in the past tense."
+trigger = "Read before adding a new integration event."
+body = """Events sent to integrations are named `object.verb`: `order.placed`,
+`order.refunded`, `stock.changed`. A new event needs a payload schema."""
+
+[[decision]]
+title = "Integration monitoring"
+summary = "Failed vendor calls page the on-call after 15 minutes of errors."
+trigger = "Read before adding alerts for integrations."
+body = """Vendor error rates are tracked per vendor. Fifteen minutes of sustained
+errors pages the on-call engineer."""
+
+[[decision]]
+title = "Vendor sandboxes"
+summary = "Development uses each vendor's sandbox URL from the environment."
+trigger = "Read before testing an integration locally."
+body = """Local and staging environments point vendors at their sandboxes through
+environment variables. Production URLs are never used outside production."""
+
+[[decision]]
+title = "Partner API"
+summary = "Partners read store data through the partner API with scoped keys."
+trigger = "Read before giving an external partner access to store data."
+body = """Partners get API keys scoped to one store and to read-only resources. Keys
+are issued in the admin by the store owner."""
+
+[[decision]]
+title = "Email provider"
+summary = "Transactional email goes through one provider, called by the email service."
+trigger = "Read before sending email from code."
+body = """Only the email service talks to the email provider. Other code emits an
+event and lets the email service send."""
+
+[[decision]]
+title = "SMS notifications"
+summary = "SMS is opt-in and sent by the notifications service."
+trigger = "Read before sending text messages to customers."
+body = """Customers opt in to SMS at checkout. Messages are sent by the notifications
+service, never directly from the storefront."""
+
+[[decision]]
+title = "Shipping carriers"
+summary = "Carriers are reached only through the carrier gateway."
+trigger = "Read before integrating a shipping carrier."
+body = """All carriers are behind the carrier gateway, which normalizes rates and
+labels. A new carrier is added in the gateway, not here."""
+
+[[decision]]
+title = "Vendor timeouts"
+summary = "Outbound vendor calls time out after 10 seconds."
+trigger = "Read before setting timeouts on outbound calls."
+body = """Every outbound HTTP call has a 10 second timeout. A vendor that needs longer
+is called from a background job."""
+
+[[decision]]
+title = "Integration payload privacy"
+summary = "Vendors receive the minimum customer data their contract needs."
+trigger = "Read before sending customer details to a vendor."
+body = """Vendor payloads carry only what the contract requires. Customer names and
+addresses are sent only to carriers and payment providers."""
+
+[[decision]]
+title = "Search indexing"
+summary = "The search index is updated from catalog change events."
+trigger = "Read before changing what is searchable."
+body = """The search service consumes catalog change events and reindexes products
+within a minute. Searchable fields are configured in the search service."""
+
+[[decision]]
+title = "Error pages"
+summary = "404 and 500 pages use the store's theme and never show stack traces."
+trigger = "Read before changing error pages."
+body = """Error pages render inside the store's layout with a link home. Stack traces
+and internal ids are never shown to customers."""
+
+[[decision]]
+title = "Health checks"
+summary = "A /healthz endpoint reports readiness without touching the API."
+trigger = "Read before adding health or readiness checks."
+body = """`/healthz` answers from memory. It does not call the API: a slow API must
+not take every instance out of rotation."""
+
+[[decision]]
+title = "Deploys"
+summary = "Deploys are blue-green with automatic rollback on error rate."
+trigger = "Read before changing the deploy pipeline."
+body = """Each deploy starts a new set of instances, shifts traffic over five
+minutes, and rolls back if the error rate doubles."""
+
+[[decision]]
+title = "Code style"
+summary = "Prettier defaults and ESLint recommended; no style debates in review."
+trigger = "Read before changing lint or formatting rules."
+body = """Formatting is Prettier with defaults; linting is ESLint recommended plus
+`no-unused-vars`. Reviews do not comment on style the tools cover."""
+
+[[decision]]
+title = "Directory layout"
+summary = "src/ is split by role: pages, components, api, lib, integrations."
+trigger = "Read before adding a new top-level folder."
+body = """`src/` holds `pages`, `components`, `api`, `lib`, `integrations`, `theme`
+and `tenants`. A new top-level folder needs a short note in the PR."""
+
+[[decision]]
+title = "Shared utilities"
+summary = "Helpers used by two or more modules live in src/lib."
+trigger = "Read before adding a helper function."
+body = """A helper used in one place stays in that file. Once two modules need it, it
+moves to `src/lib/` with a test."""
+
+[[decision]]
+title = "Dates and times"
+summary = "Times are stored in UTC and shown in the store's timezone."
+trigger = "Read before displaying a date or time."
+body = """All timestamps are UTC. Pages format them with `Intl.DateTimeFormat` in the
+store's timezone and locale."""
+
+[[decision]]
+title = "Number formatting"
+summary = "Plain numbers use Intl.NumberFormat with the store locale."
+trigger = "Read before displaying counts or percentages."
+body = """Counts and percentages are formatted with `Intl.NumberFormat` and the
+store's locale, so separators match what customers expect."""
+
+[[decision]]
+title = "Customer accounts"
+summary = "Accounts are per store; one email can have accounts in several stores."
+trigger = "Read before changing account creation or login."
+body = """An account belongs to one store. The same email can register in several
+stores, and the accounts are unrelated."""
+
+[[decision]]
+title = "Password policy"
+summary = "Passwords: 10+ characters, checked against breach lists."
+trigger = "Read before changing password rules."
+body = """Passwords need 10 characters and are checked against a breached-password
+list. No composition rules: they lead to weaker passwords."""
+
+[[decision]]
+title = "Wishlists"
+summary = "Wishlists require an account and are stored in the customer service."
+trigger = "Read before adding wishlists or saved items."
+body = """Wishlists belong to a customer account and live in the customer service.
+Guests are asked to sign in."""
+
+[[decision]]
+title = "Newsletter signup"
+summary = "Newsletter signups go to the store's own marketing tool through the admin."
+trigger = "Read before adding a newsletter form."
+body = """The signup form posts to the API, which forwards to the marketing tool the
+store connected in the admin. Double opt-in is required."""
+
+[[decision]]
+title = "Cookie consent"
+summary = "One consent banner per store; non-essential scripts wait for consent."
+trigger = "Read before adding scripts that set cookies."
+body = """The consent banner records choices per store. Analytics and marketing
+scripts load only after consent."""
+
+[[decision]]
+title = "Third-party scripts"
+summary = "Third-party scripts are loaded only through the tag allowlist."
+trigger = "Read before adding a third-party script or pixel."
+body = """Stores can enable scripts from an allowlist in the admin. Anything not on
+the list needs a security review."""
+
+[[decision]]
+title = "Performance budget"
+summary = "Product pages ship under 100 KB of JavaScript and render under 1s on 4G."
+trigger = "Read before adding client-side JavaScript."
+body = """Product pages stay under 100 KB of JavaScript and reach first contentful
+paint within one second on a 4G profile. CI measures both."""
+
+[[decision]]
+title = "Fonts"
+summary = "Stores may pick from a hosted font list; fonts are self-hosted."
+trigger = "Read before adding a web font."
+body = """Fonts are self-hosted from a curated list, preloaded, with
+`font-display: swap`. No third-party font CDNs."""
+
+[[decision]]
+title = "Forms"
+summary = "Forms work without JavaScript and validate on the server."
+trigger = "Read before building a form."
+body = """Every form posts to the server and works without JavaScript. Client-side
+validation is an addition, never the only check."""
+
+[[decision]]
+title = "Contact forms"
+summary = "Contact messages are sent to the store's support inbox by the email service."
+trigger = "Read before adding a contact or support form."
+body = """The contact form posts to the API, which hands the message to the email
+service for the store's support address."""
+
+[[decision]]
+title = "Static pages"
+summary = "About, FAQ and policy pages are content entries rendered by one page."
+trigger = "Read before adding an about, FAQ or policy page."
+body = """Static pages are content entries edited in the admin and rendered by one
+generic page. No hand-written pages for content."""
+
+[[decision]]
+title = "Legal pages"
+summary = "Terms and privacy policies are per store and required before launch."
+trigger = "Read before changing terms, privacy or returns pages."
+body = """Each store must publish terms, a privacy policy and a returns policy before
+going live. The storefront links them in every footer."""
+
+[[decision]]
+title = "Product questions"
+summary = "Customer questions on products are moderated before they appear."
+trigger = "Read before adding Q&A to product pages."
+body = """Questions go to the store's moderation queue. Only answered questions
+appear on the product page."""
+
+[[decision]]
+title = "Preorders"
+summary = "Preorders charge at shipping, through the payment provider's authorization."
+trigger = "Read before selling products that are not in stock yet."
+body = """Preorder products take a payment authorization at checkout and capture it
+when the order ships. The page shows the expected ship date from the API."""
+
+[[decision]]
+title = "Backorders"
+summary = "Out-of-stock products can be backordered only if the store enables it."
+trigger = "Read before allowing purchase of out-of-stock items."
+body = """The API returns `backorderable` per product. The product page offers
+backorder only when it is true."""
+
+[[decision]]
+title = "Bundles"
+summary = "Bundles are products whose stock is derived by the API from components."
+trigger = "Read before selling product bundles or kits."
+body = """A bundle is a product whose components the API tracks. Its stock is the
+minimum available across components, computed by the API."""
+
+[[decision]]
+title = "Local pickup"
+summary = "Local pickup is a shipping option quoted like any other."
+trigger = "Read before adding click-and-collect or pickup."
+body = """Pickup appears among the shipping options with a zero rate. It is not a
+separate checkout flow."""
+
+[[decision]]
+title = "Loyalty points"
+summary = "Loyalty programs are third-party apps enabled per store."
+trigger = "Read before adding points or rewards."
+body = """Stores that want loyalty programs install one from the app list. The
+storefront shows the balance through the app's embed."""
+
+[[decision]]
+title = "App embeds"
+summary = "Apps add UI through declared embed slots only."
+trigger = "Read before letting an app add content to a page."
+body = """Pages expose named embed slots (product details, cart footer). Apps fill
+slots; they never patch page markup."""
+
+[[decision]]
+title = "Feature requests from stores"
+summary = "Store-specific requests become store settings, never store-specific code."
+trigger = "Read before writing code for one particular store."
+body = """When one store asks for a behavior, it becomes a setting every store can
+use. Code never checks for a particular store slug."""
+
+[[decision]]
+title = "Load testing"
+summary = "Peak events are load tested at three times last year's peak."
+trigger = "Read before a sales event or a change that affects throughput."
+body = """Two weeks before Black Friday the storefront is load tested at three times
+last year's peak traffic, against staging with production-like data."""
+
+[[decision]]
+title = "Incident reviews"
+summary = "Every customer-facing incident gets a blameless review within a week."
+trigger = "Read after an incident or when writing a postmortem."
+body = """Incidents that customers noticed get a written, blameless review within a
+week, with follow-up tickets."""
+
+[[decision]]
+title = "On-call"
+summary = "One primary and one secondary on-call per week."
+trigger = "Read before changing alerting or on-call rotation."
+body = """The rotation is weekly, with a primary and a secondary. Alerts that wake
+someone up must be actionable."""
+
+[[decision]]
+title = "Backups"
+summary = "Databases are backed up hourly and restores are tested monthly."
+trigger = "Read before changing data storage."
+body = """Hourly backups, kept for 30 days. A restore is tested every month into a
+scratch environment."""
+
+[[decision]]
+title = "Dependency updates"
+summary = "Dependencies are updated weekly by a bot; majors get a ticket."
+trigger = "Read before upgrading a dependency."
+body = """A bot opens weekly update PRs for minor and patch versions. Major upgrades
+get a ticket and a short plan."""
+
+[[decision]]
+title = "Code ownership"
+summary = "Each folder in src/ has an owning team listed in CODEOWNERS."
+trigger = "Read before changing code another team owns."
+body = """`CODEOWNERS` maps folders to teams. Changes to another team's folder need
+one approval from that team."""
+
+[[decision]]
+title = "Documentation"
+summary = "Decisions in docs/decisions; how-tos in the wiki; no READMEs per folder."
+trigger = "Read before writing documentation."
+body = """Decisions are recorded here. How-to guides live in the wiki. Folder READMEs
+went stale and were removed."""
+
+[[decision]]
+title = "Local development"
+summary = "npm start serves every store locally with ?store=."
+trigger = "Read before changing local setup."
+body = """`npm start` runs the storefront against fixtures. Pick a store with
+`?store=<slug>`. No Docker needed for storefront work."""
+
+[[decision]]
+title = "Fixtures"
+summary = "Local fixtures mirror the API's shape and are regenerated from staging."
+trigger = "Read before editing test or local fixture data."
+body = """`src/api/fixtures.json` is regenerated from staging monthly with customer
+data removed. Hand edits are fine for tests but are overwritten."""
+
+[[decision]]
+title = "End-to-end tests"
+summary = "A small Playwright suite covers checkout for one store per currency."
+trigger = "Read before adding browser tests."
+body = """End-to-end tests cover checkout once per currency. Everything else is
+tested at the page level with node:test."""
+
+[[decision]]
+title = "Flaky tests"
+summary = "A flaky test is fixed or deleted within a week, never retried."
+trigger = "Read before adding retries to tests."
+body = """Tests do not retry. A flaky test gets a ticket and is fixed or deleted
+within a week."""
+
+[[decision]]
+title = "Staging environment"
+summary = "Staging mirrors production with sandbox vendors and fake payments."
+trigger = "Read before testing against staging."
+body = """Staging runs the same build as production, with vendor sandboxes and the
+payment provider's test mode."""
+
+[[decision]]
+title = "Data access for support"
+summary = "Support staff see orders through the admin, never the database."
+trigger = "Read before giving support staff access to data."
+body = """Support uses the admin, which logs every view. Direct database access is
+for engineers on call, with a reason recorded."""
+
+[[decision]]
+title = "Multi-store reports"
+summary = "Cross-store reporting is done in the warehouse, not the API."
+trigger = "Read before building reports across stores."
+body = """Reports that span stores run in the data warehouse on nightly snapshots.
+The API never answers cross-store queries."""
+
+[[decision]]
+title = "Store deletion"
+summary = "A deleted store is hidden for 30 days, then purged."
+trigger = "Read before removing a store or its data."
+body = """Deleting a store hides it immediately and purges its data after 30 days,
+so mistakes can be undone."""
+
+[[decision]]
+title = "Store limits"
+summary = "Plan limits (products, staff) are enforced by the admin."
+trigger = "Read before limiting what a store can create."
+body = """The admin enforces the limits of each store's plan. The storefront never
+checks plan limits."""
+
+[[decision]]
+title = "Accessibility testing"
+summary = "Automated axe checks in CI plus a manual screen reader pass per quarter."
+trigger = "Read before releasing a new page type."
+body = """CI runs axe on every page type. Each quarter someone tests the checkout
+with a screen reader."""
+
+[[decision]]
+title = "Image alt text"
+summary = "Product images use the alt text stores write, with the product name as fallback."
+trigger = "Read before rendering product images."
+body = """Stores can write alt text per image. When it is empty, the product name is
+used. Decorative images use an empty alt."""
+
+[[decision]]
+title = "Experiments"
+summary = "A/B tests run through the experiments service, assigned per visitor."
+trigger = "Read before running an A/B test."
+body = """Visitors are assigned to variants by the experiments service. Results are
+read in the warehouse; tests need a stated metric before they start."""
+
+[[decision]]
+title = "Deprecations"
+summary = "Deprecated code is marked with a dated comment and removed within a quarter."
+trigger = "Read before deprecating a module or function."
+body = """Mark deprecated code with `@deprecated` and a removal date. It is removed
+within a quarter of that date."""
+
+[[decision]]
+title = "Admin and storefront boundary"
+summary = "The storefront reads store settings; only the admin writes them."
+trigger = "Read before writing store settings from the storefront."
+body = """Every store setting is owned by the admin. The storefront gets them through
+the API or the exported files and never writes them."""

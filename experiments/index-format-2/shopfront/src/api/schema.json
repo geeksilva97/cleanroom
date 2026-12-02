@@ -1,0 +1,50 @@
+{
+  "types": {
+    "Product": {
+      "id": "ID!",
+      "slug": "String!",
+      "name": "String!",
+      "description": "String",
+      "priceCents": "Int!",
+      "images": "[String!]!",
+      "weightGrams": "Int",
+      "dimensionsCm": "Dimensions",
+      "stock": "Int!",
+      "brand": "String",
+      "rating": "Float",
+      "reviewCount": "Int"
+    },
+    "Dimensions": {
+      "length": "Float!",
+      "width": "Float!",
+      "height": "Float!"
+    },
+    "CartItem": {
+      "productId": "ID!",
+      "name": "String!",
+      "quantity": "Int!",
+      "unitPriceCents": "Int!"
+    },
+    "Cart": {
+      "id": "ID!",
+      "items": "[CartItem!]!",
+      "discountCents": "Int!"
+    }
+  },
+  "queries": {
+    "product": {
+      "args": {
+        "store": "String!",
+        "slug": "String!"
+      },
+      "returns": "Product"
+    },
+    "cart": {
+      "args": {
+        "store": "String!",
+        "id": "ID!"
+      },
+      "returns": "Cart"
+    }
+  }
+}

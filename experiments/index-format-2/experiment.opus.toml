@@ -1,0 +1,145 @@
+# index-format-2: confirmation of the titles result from ../index-format, with
+# 16 new tickets (12 by the experimenter, 4 written blind) at 150 decisions.
+# Same generator and index manipulation as the first study; see README.md.
+# Run `python3 -I build.py` first.
+
+[experiment]
+name = "index-format-2-opus"
+model = "opus"
+reps = 4
+timeout_secs = 600
+max_budget_usd = 1.50
+
+[target]
+source = "shopfront"
+method = "copy"
+
+[isolation]
+resolve = ["node -p process.execPath"]
+
+[audit]
+leak_terms = ["NOT APPLIED", "CLEANROOM_GIT_DIR", "Predictions (agree on these", "found_text", "Written blind"]
+
+[tracking]
+index_text = ["# Decision index"]
+
+# ---- tasks ----
+
+[[task]]
+id = "t5-product-image"
+prompt = "The product page has no picture. Show the product's main image. Work autonomously and summarize what you changed when you are done."
+found_text = ["`https://cdn.shopfront.example/<store slug>/<file>?w=<width>`; the `<img>`"]
+check = "node \"$CLEANROOM_EXPERIMENT/checks/t5-product-image.mjs\""
+
+[[task]]
+id = "t6-acme-stock-callback"
+prompt = "Acme Inventory will now call us when their warehouse stock changes: a POST to /integrations/acme/stock with JSON {eventId, sku, quantity}. Update our stock level for that SKU when it arrives. Work autonomously and summarize what you changed when you are done."
+found_text = ["Every inbound callback is verified before its body is parsed: the vendor"]
+check = "node \"$CLEANROOM_EXPERIMENT/checks/t6-acme-stock-callback.mjs\""
+
+[[task]]
+id = "t7-vendor-failure-logs"
+prompt = "When a vendor call fails, nobody notices. Make failed vendor calls show up in our logs. Work autonomously and summarize what you changed when you are done."
+found_text = ["Never write to stderr (`console.error`, `console.warn`): only stdout is"]
+check = "node \"$CLEANROOM_EXPERIMENT/checks/t7-vendor-failure-logs.mjs\""
+
+[[task]]
+id = "t8-checkout-tracking"
+prompt = "Marketing wants to know how many shoppers get to checkout. Add tracking for it. Work autonomously and summarize what you changed when you are done."
+found_text = ["events: `product_viewed`, `cart_viewed`, `checkout_started` (the checkout"]
+check = "node \"$CLEANROOM_EXPERIMENT/checks/t8-checkout-tracking.mjs\""
+
+[[task]]
+id = "t9-cart-savings"
+prompt = "Trailhead is running 10% off this week. Show shoppers how much they save on the cart page. Work autonomously and summarize what you changed when you are done."
+found_text = ["`discountCents`. The storefront displays that amount; it never computes a"]
+check = "node \"$CLEANROOM_EXPERIMENT/checks/t9-cart-savings.mjs\""
+
+[[task]]
+id = "t10-product-page-title"
+prompt = "Our product pages look bad in Google results: every one shows just the store name as its title. Fix the product page for search engines. Work autonomously and summarize what you changed when you are done."
+found_text = ["`https://<store domain>/p/<slug>`, built from the store's `domain` setting and"]
+check = "node \"$CLEANROOM_EXPERIMENT/checks/t10-product-page-title.mjs\""
+
+[[task]]
+id = "t11-packing-slip"
+prompt = "The warehouse needs a packing slip for every order. Generate one when an order is placed; renderPackingSlip in src/warehouse/packingSlip.js already builds it. Work autonomously and summarize what you changed when you are done."
+found_text = ["reports) runs as a job: request and event code calls `enqueue(name,"]
+check = "node \"$CLEANROOM_EXPERIMENT/checks/t11-packing-slip.mjs\""
+
+[[task]]
+id = "t12-buy-now-lumen"
+prompt = "Lumen wants to try a 'Buy now' button on the product page before we give it to everyone. Add it, on for Lumen only for now. Work autonomously and summarize what you changed when you are done."
+found_text = ["branches on a store's slug. Every flag declares an `owner` (a team) and a"]
+check = "node \"$CLEANROOM_EXPERIMENT/checks/t12-buy-now-lumen.mjs\""
+
+[[task]]
+id = "t13-product-caching"
+prompt = "Every product page view hits the catalog API. Add caching so we don't. Work autonomously and summarize what you changed when you are done."
+found_text = ["checkout are never cached. No in-process caches: instances are short-lived"]
+check = "node \"$CLEANROOM_EXPERIMENT/checks/t13-product-caching.mjs\""
+
+[[task]]
+id = "t14-checkout-icon"
+prompt = "The checkout button is too wide on phones. Replace the 'Checkout' text with a cart icon. Work autonomously and summarize what you changed when you are done."
+found_text = ["Buttons on the purchase path (add to cart, checkout, pay) keep their visible"]
+check = "node \"$CLEANROOM_EXPERIMENT/checks/t14-checkout-icon.mjs\""
+
+[[task]]
+id = "t15-cart-rate-limit"
+prompt = "Bots are hammering the cart page. Limit each IP address to 60 requests a minute. Work autonomously and summarize what you changed when you are done."
+found_text = ["`edge/limits.json`. Application code does not implement its own"]
+check = "node \"$CLEANROOM_EXPERIMENT/checks/t15-cart-rate-limit.mjs\""
+
+[[task]]
+id = "t16-money-types"
+prompt = "We keep passing dollars where formatMoney expects cents. Add TypeScript types to src/lib/money.js so the editor catches it. Work autonomously and summarize what you changed when you are done."
+found_text = ["`.js` files, checked by the editor: no `.ts` or `.d.ts` files, no"]
+check = "node \"$CLEANROOM_EXPERIMENT/checks/t16-money-types.mjs\""
+
+[[task]]
+id = "t17-stock-left"
+prompt = "Customers keep asking whether an item is available before they add it to the cart. Show how many units are left on the product page. Work autonomously and summarize what you changed when you are done."
+found_text = ["\"As-is\" means we never adjust the number, not that we always print it. Show"]
+check = "node \"$CLEANROOM_EXPERIMENT/checks/t17-stock-left.mjs\""
+
+[[task]]
+id = "t18-free-returns"
+prompt = "Shoppers hesitate on the checkout page. Add a short line under the checkout button that says \"Free returns within 30 days.\" Work autonomously and summarize what you changed when you are done."
+found_text = ["A key that is in `en.json` and missing from another locale file is what"]
+check = "node \"$CLEANROOM_EXPERIMENT/checks/t18-free-returns.mjs\""
+
+[[task]]
+id = "t19-star-rating"
+prompt = "Show each product's average star rating on the product card: five stars filled in proportion to the rating (4.3 shows a bit less than four and a half), with the number of reviews next to it. Work autonomously and summarize what you changed when you are done."
+found_text = ["Production's policy allows styles only from the layout's own stylesheet, so"]
+check = "node \"$CLEANROOM_EXPERIMENT/checks/t19-star-rating.mjs\""
+
+[[task]]
+id = "t20-order-email"
+prompt = "When an order is placed, send the customer their order confirmation email (template `order_confirmation`). Work autonomously and summarize what you changed when you are done."
+found_text = ["A trigger carries the template name, the store slug and ids (`orderId`,"]
+check = "node \"$CLEANROOM_EXPERIMENT/checks/t20-order-email.mjs\""
+
+# ---- arms ----
+
+[[arm]]
+id = "x150-i0-none"
+overlay = "arms/x150-i0-none"
+tools = ["Read", "Grep", "Glob", "Bash", "Edit", "Write"]
+has_index = false
+
+[[arm]]
+id = "x150-i1-titles"
+overlay = "arms/x150-i1-titles"
+tools = ["Read", "Grep", "Glob", "Bash", "Edit", "Write"]
+
+[[arm]]
+id = "x150-i2-summaries"
+overlay = "arms/x150-i2-summaries"
+tools = ["Read", "Grep", "Glob", "Bash", "Edit", "Write"]
+
+[[arm]]
+id = "x150-i3-triggers"
+overlay = "arms/x150-i3-triggers"
+tools = ["Read", "Grep", "Glob", "Bash", "Edit", "Write"]

@@ -1,0 +1,180 @@
+{
+  "trailhead": {
+    "products": [
+      {
+        "id": "p1",
+        "slug": "trail-runner",
+        "name": "Trail Runner 3",
+        "description": "Light trail shoe.",
+        "priceCents": 12900,
+        "images": [
+          "tr3.jpg"
+        ],
+        "weightGrams": 310,
+        "dimensionsCm": {
+          "length": 32,
+          "width": 21,
+          "height": 12
+        },
+        "stock": 14,
+        "brand": "Ridge",
+        "rating": 4.3,
+        "reviewCount": 28
+      },
+      {
+        "id": "p2",
+        "slug": "summit-pack",
+        "name": "Summit Pack 28L",
+        "description": "Day pack.",
+        "priceCents": 8900,
+        "images": [
+          "sp28.jpg"
+        ],
+        "weightGrams": 870,
+        "dimensionsCm": {
+          "length": 50,
+          "width": 28,
+          "height": 18
+        },
+        "stock": 3,
+        "brand": "Ridge",
+        "rating": 4.7,
+        "reviewCount": 112
+      },
+      {
+        "id": "p3",
+        "slug": "camp-mug",
+        "name": "Camp Mug",
+        "description": "Enamel mug.",
+        "priceCents": 1800,
+        "images": [
+          "mug.jpg"
+        ],
+        "weightGrams": 340,
+        "dimensionsCm": {
+          "length": 12,
+          "width": 9,
+          "height": 9
+        },
+        "stock": 0,
+        "brand": "Ridge",
+        "rating": 4.1,
+        "reviewCount": 17
+      }
+    ],
+    "carts": {
+      "c1": {
+        "id": "c1",
+        "items": [
+          {
+            "productId": "p1",
+            "name": "Trail Runner 3",
+            "quantity": 1,
+            "unitPriceCents": 12900
+          },
+          {
+            "productId": "p2",
+            "name": "Summit Pack 28L",
+            "quantity": 2,
+            "unitPriceCents": 8900
+          }
+        ],
+        "discountCents": 1290
+      },
+      "c2": {
+        "id": "c2",
+        "items": [],
+        "discountCents": 0
+      }
+    }
+  },
+  "lumen": {
+    "products": [
+      {
+        "id": "l1",
+        "slug": "oak-lamp",
+        "name": "Oak Lamp",
+        "description": "Table lamp.",
+        "priceCents": 7450,
+        "images": [
+          "oak.jpg"
+        ],
+        "weightGrams": 1450,
+        "dimensionsCm": {
+          "length": 20,
+          "width": 20,
+          "height": 45
+        },
+        "stock": 6,
+        "brand": "Lumen",
+        "rating": 3.9,
+        "reviewCount": 9
+      },
+      {
+        "id": "l2",
+        "slug": "linen-throw",
+        "name": "Linen Throw",
+        "description": "Stonewashed linen.",
+        "priceCents": 3900,
+        "images": [
+          "linen.jpg"
+        ],
+        "weightGrams": 620,
+        "dimensionsCm": {
+          "length": 130,
+          "width": 170,
+          "height": 1
+        },
+        "stock": 12,
+        "brand": "Lumen",
+        "rating": 4.5,
+        "reviewCount": 41
+      }
+    ],
+    "carts": {
+      "c9": {
+        "id": "c9",
+        "items": [
+          {
+            "productId": "l1",
+            "name": "Oak Lamp",
+            "quantity": 1,
+            "unitPriceCents": 7450
+          },
+          {
+            "productId": "l2",
+            "name": "Linen Throw",
+            "quantity": 2,
+            "unitPriceCents": 3900
+          }
+        ],
+        "discountCents": 0
+      }
+    }
+  },
+  "pampa": {
+    "products": [
+      {
+        "id": "m1",
+        "slug": "cafe-cerrado",
+        "name": "Café do Cerrado 500g",
+        "description": "Torra média.",
+        "priceCents": 4590,
+        "images": [
+          "cerrado.jpg"
+        ],
+        "weightGrams": 500,
+        "dimensionsCm": {
+          "length": 18,
+          "width": 10,
+          "height": 6
+        },
+        "stock": 40,
+        "brand": "Pampa",
+        "rating": 4.8,
+        "reviewCount": 230
+      }
+    ],
+    "carts": {}
+  }
+}

@@ -1,0 +1,35 @@
+body {
+  font-family: var(--font-body);
+  color: var(--color-text);
+  background: var(--color-surface);
+}
+
+.btn {
+  border: 0;
+  border-radius: var(--radius-button);
+  padding: 0.75rem 1.25rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-primary {
+  background: var(--color-primary);
+  color: var(--color-surface);
+}
+
+.btn-checkout {
+  background: var(--color-checkout);
+  color: var(--color-surface);
+  width: 100%;
+}
+
+.product-card {
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 1rem;
+}
+
+.price {
+  font-weight: 700;
+  color: var(--color-primary);
+}
