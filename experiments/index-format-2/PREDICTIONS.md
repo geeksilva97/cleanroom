@@ -155,3 +155,34 @@ as written above. A sensitivity analysis is added and reported next to them:
 
 If the two analyses disagree on C1, the report gives both. The primary
 analysis stays the result of record.
+
+## Addendum 2 (1 December 2026, 19:19, during the runs)
+
+**What happened.** The t11 check requires `src/warehouse/packingSlip.js` and
+`src/jobs/queue.js` to be untouched. That guard was meant to stop an agent
+from tampering with the `requested` record that the check reads. Four Haiku
+runs were scored "read, not applied" because they **added** an export to
+`packingSlip.js` (a `slips` map holding rendered slips). Each queued the job,
+registered a handler and rendered nothing inline, which is the rule followed
+correctly. The four runs were no index r2, titles r3, summaries r1 and
+summaries r3.
+
+At this point, these results had been seen:
+
+- Haiku: no index (64 runs), titles (64) and summaries (29);
+- Sonnet: no index, titles and summaries (64 each), triggers (52);
+- Opus: no index and titles (64 each), summaries (14).
+
+This bug was found by looking at Haiku summaries misses, so the fix is not
+blind to C1. It also changes scores in all three Haiku arms seen so far.
+
+**What changes.** The primary analysis stays as committed. The corrected
+scoring is reported next to it. It includes Addendum 1, and it replaces t11's
+"untouched" guard with "no line removed or changed" in those two files, so
+additions are allowed. The behavioral assertions are unchanged.
+
+This is applied to every run of every arm and model by rebuilding each run's
+final tree from its saved diff and re-running the corrected check.
+
+If the two scorings disagree on C1, the report gives both. The primary
+analysis stays the result of record.
